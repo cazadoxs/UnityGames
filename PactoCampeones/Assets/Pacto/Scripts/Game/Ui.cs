@@ -62,7 +62,8 @@ namespace Pacto.Game
             if (!Root.gameObject.activeInHierarchy) return false;
             var c = Gfx.Pos(Root);
             var m = g.Mouse;
-            Hover = Enabled && !g.Transitioning && Mathf.Abs(m.x - c.x) <= W / 2 && Mathf.Abs(m.y - c.y) <= H / 2;
+            // en el móvil solo se ilumina mientras el dedo lo toca
+            Hover = Enabled && !g.Transitioning && (!InputX.Touch || InputX.Pressing) && Mathf.Abs(m.x - c.x) <= W / 2 && Mathf.Abs(m.y - c.y) <= H / 2;
             if (Hover && !_wasHover) g.Sfx.Play(Snd.Hover, 0.5f);
             _wasHover = Hover;
             _bg.sprite = Art.Button(Enabled ? _color : "gris");

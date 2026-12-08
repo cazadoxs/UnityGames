@@ -1,6 +1,6 @@
 # Pacto de Campeones
 
-Juego de cartas con combates automáticos para PC, hecho en **Unity 6** (6000.1.4f1) con **pixel art** y en **vertical**. Es un juego original del género *draft auto-battler*: eliges cartas, montas un mazo de cuatro y las ves luchar solas en un campo vertical, con tu ejército abajo y el rival arriba.
+Juego de cartas con combates automáticos para **Android** (móvil en vertical), hecho en **Unity 6** (6000.1.4f1) con **pixel art** y en **vertical**. Es un juego original del género *draft auto-battler*: eliges cartas, montas un mazo de cuatro y las ves luchar solas en un campo vertical, con tu ejército abajo y el rival arriba.
 
 ## Cómo se juega
 
@@ -65,23 +65,35 @@ El rival de la IA lleva un líder de tu liga o de una inferior y drafta con su e
 ### Modos de juego
 
 - **Jugar (clasificatoria):** contra la IA, con trofeos y en la arena de tu liga.
-- **A dos (mismo PC):** J1 y J2 en el mismo ordenador. Primero elige J1, luego una pantalla pide pasar el ordenador a J2 para que no vea las cartas. En combate, J1 usa su poder con **Q** (abajo) y J2 con **P** (arriba). No da trofeos.
-- **En red (LAN):** dos ordenadores en la **misma red local** (wifi o cable). Uno pulsa *Crear partida* y ve su IP; el otro pulsa *Unirse* y la escribe. Cada uno ve su propio ejército abajo. No da trofeos.
+- **A dos (mismo móvil):** J1 y J2 se pasan el móvil. Primero elige J1, luego una pantalla pide pasárselo a J2 para que no vea las cartas. En combate, J1 usa su poder tocando su retrato de abajo y J2 tocando el de arriba. No da trofeos.
+- **En red (LAN):** dos móviles en la **misma wifi**. Uno pulsa *Crear partida* y ve su IP; el otro pulsa *Unirse* y la escribe con el teclado numérico de la pantalla. Cada uno ve su propio ejército abajo. No da trofeos.
   - Funciona por *lockstep*: los dos ordenadores simulan el mismo combate (es determinista) y solo se envían las cartas elegidas y cuándo se usa el poder. Usa TCP en el puerto **7777**.
-  - Si el cortafuegos de Windows pregunta, hay que permitir la conexión en redes privadas.
+  - Algunas wifis públicas o de invitados aíslan los dispositivos entre sí; en ese caso no se ven. Una solución es que un móvil comparta datos (zona wifi) y el otro se conecte a ella.
   - **Límites:** no hay servidor de emparejamiento, así que por internet solo funciona abriendo el puerto 7777 en el router de quien crea la partida (o con una VPN tipo LAN como ZeroTier o Tailscale). Los dos tienen que tener la misma versión del juego.
 
-**Controles:** ratón. Enter acepta, Esc vuelve, **Q** usa el poder de tu líder (J2: **P**), Espacio cambia la velocidad del combate (x1/x2) y F2 silencia el sonido.
+**Controles (táctil):**
+- En el draft, toca una carta para verla y explicarla; tócala otra vez para elegirla. Al sustituir, toca fuera para cancelar.
+- En combate, toca el retrato de tu líder para usar su poder y el botón X1/X2 para la velocidad.
+- El botón atrás de Android hace de «volver». El sonido se quita con el botón del menú principal.
+- También funciona en PC para probarlo: ratón, Enter, Esc, Q (poder), P (poder de J2), Espacio (velocidad) y F2 (sonido).
 
 ## Abrir el proyecto
 
-1. Abre la carpeta `PactoCampeones` con Unity 6000.1.4f1 o superior.
-2. La primera vez se crea sola la escena `Assets/Pacto/Main.unity`. Pulsa **Play**.
-3. Para compilar, usa el menú **Pacto de Campeones → Compilar para Windows**, que genera `Builds/Windows/PactoDeCampeones.exe`.
+1. Instala Unity 6000.1.4f1 o superior **con el módulo Android Build Support** (incluye OpenJDK y el SDK/NDK de Android; se añade desde Unity Hub → Instalaciones → Añadir módulos).
+2. Abre la carpeta `PactoCampeones`. La primera vez se crea sola la escena `Assets/Pacto/Main.unity` y se dejan puestos los ajustes de Android.
+3. Cambia la plataforma a Android: **File → Build Profiles → Android → Switch Platform**.
+4. Para probar en el editor, pulsa **Play** con la vista Game en una resolución vertical (por ejemplo 1080×1920).
+5. Para compilar:
+   - **Pacto de Campeones → Compilar APK (Android)** genera `Builds/Android/PactoDeCampeones.apk`. Pásalo al móvil e instálalo (hay que permitir «instalar apps de origen desconocido»). También puedes usar *Build And Run* con el móvil conectado por USB y la depuración USB activada.
+   - **Pacto de Campeones → Compilar AAB para Google Play** genera el `.aab` para la tienda. Antes hay que crear y elegir una keystore en *Player Settings → Publishing Settings* para firmarlo.
+   - **Pacto de Campeones → Configurar Android** vuelve a aplicar los ajustes: vertical, IL2CPP + ARM64 (lo que exige Google Play), Android 7.0 o superior y permiso de red para el modo LAN.
+   - También queda **Compilar para Windows** para probar en PC.
+
+En el móvil la imagen se escala para llenar la pantalla respetando la muesca y las barras del sistema, va a 60 fps y la pantalla no se apaga durante la partida.
 
 Todo se monta por código al arrancar, así que también funciona con Play en cualquier escena vacía.
 
-Prueba automática: `PactoDeCampeones.exe -autotest -autotestOut capturas`. Juega una partida entera solo, guarda capturas y se cierra.
+Prueba automática (en PC): `PactoDeCampeones.exe -autotest -autotestOut capturas`. Juega una partida entera solo, guarda capturas y se cierra.
 
 ## Estructura
 

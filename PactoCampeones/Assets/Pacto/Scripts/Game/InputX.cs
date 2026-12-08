@@ -10,10 +10,16 @@ namespace Pacto.Game
     /// <summary>Entrada compatible con el Input Manager clásico y con el paquete Input System.</summary>
     public static class InputX
     {
+        /// <summary>Pantalla táctil (Android): no hay ratón que «pase por encima», así que se toca para ver y otra vez para elegir.</summary>
+        public static bool Touch => Application.isMobilePlatform;
+
 #if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
-        public static Vector2 MousePos => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-        public static bool LeftDown => Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+        // Pointer cubre ratón, dedo (Android) y lápiz
+        public static Vector2 MousePos => Pointer.current != null ? Pointer.current.position.ReadValue() : Vector2.zero;
+        public static bool LeftDown => Pointer.current != null && Pointer.current.press.wasPressedThisFrame;
         public static bool RightDown => Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame;
+        public static bool HasKeyboard => Keyboard.current != null && !Application.isMobilePlatform;
+        public static bool Pressing => Pointer.current != null && Pointer.current.press.isPressed;
 
         public static bool Down(K k)
         {
@@ -57,9 +63,12 @@ namespace Pacto.Game
             return sb.ToString();
         }
 #else
-        public static Vector2 MousePos => Input.mousePosition;
+        // en Android los toques llegan como clic izquierdo (Input.simulateMouseWithTouches)
+        public static Vector2 MousePos => Input.touchCount > 0 ? Input.GetTouch(0).position : (Vector2)Input.mousePosition;
         public static bool LeftDown => Input.GetMouseButtonDown(0);
         public static bool RightDown => Input.GetMouseButtonDown(1);
+        public static bool HasKeyboard => !Application.isMobilePlatform;
+        public static bool Pressing => Input.GetMouseButton(0);
 
         public static bool Down(K k)
         {

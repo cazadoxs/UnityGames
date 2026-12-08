@@ -170,7 +170,13 @@ namespace Pacto.Game
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             Application.targetFrameRate = 60;
-            QualitySettings.vSyncCount = 1;
+            QualitySettings.vSyncCount = Application.isMobilePlatform ? 0 : 1;   // en Android, sin esto va a 30 fps
+            if (Application.isMobilePlatform)
+            {
+                Screen.orientation = ScreenOrientation.Portrait;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;   // que no se apague la pantalla en mitad de un combate
+                Input.multiTouchEnabled = false;
+            }
 
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++)
@@ -222,14 +228,22 @@ namespace Pacto.Game
         }
 
         /// <summary>Escala entera si cabe (píxeles nítidos); si la ventana es más pequeña, la que quepa.</summary>
+        /// <summary>
+        /// Escala la pantalla virtual de 270×480 a la del dispositivo, dentro de la zona segura (sin muesca ni barras
+        /// del sistema). En PC usa escala entera para píxeles nítidos; en el móvil, la mayor que quepa para llenar la pantalla.
+        /// </summary>
         void ComputeRect()
         {
-            float sx = (float)Screen.width / D.W, sy = (float)Screen.height / D.H;
+            var safe = Screen.safeArea;
+            if (safe.width < 1 || safe.height < 1) safe = new Rect(0, 0, Screen.width, Screen.height);
+            float sx = safe.width / D.W, sy = safe.height / D.H;
             float k = Mathf.Min(sx, sy);
-            if (k >= 1f) k = Mathf.Floor(k);
+            if (k >= 1f && !Application.isMobilePlatform) k = Mathf.Floor(k);
             _scale = k;
             float w = D.W * k, h = D.H * k;
-            _screenRect = new Rect(Mathf.Floor((Screen.width - w) / 2f), Mathf.Floor((Screen.height - h) / 2f), w, h);
+            // safeArea tiene el origen abajo; el rectángulo de OnGUI, arriba
+            float top = Screen.height - safe.yMax;
+            _screenRect = new Rect(Mathf.Floor(safe.x + (safe.width - w) / 2f), Mathf.Floor(top + (safe.height - h) / 2f), w, h);
         }
 
         void OnGUI()

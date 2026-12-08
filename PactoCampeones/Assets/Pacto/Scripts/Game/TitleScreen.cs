@@ -8,7 +8,7 @@ namespace Pacto.Game
     /// <summary>Menú principal: castillo al anochecer, título, campeones, liga y botones.</summary>
     public sealed class TitleScreen : GameScreen
     {
-        Button _play, _local, _net, _cards, _help, _quit;
+        Button _play, _local, _net, _cards, _help, _quit, _sound;
         Transform _title, _leaguePanel, _leaderPanel;
         readonly List<(SpriteRenderer sr, CardId id, float phase)> _anim = new List<(SpriteRenderer, CardId, float)>();
         readonly List<(Transform t, float phase, float baseY, float x)> _heroes = new List<(Transform, float, float, float)>();
@@ -72,6 +72,7 @@ namespace Pacto.Game
             _cards = new Button(Root, "CARTAS", 54, 336, 84, 22, "oro", 300);
             _help = new Button(Root, "AYUDA", D.W / 2, 336, 80, 22, "azul", 300);
             _quit = new Button(Root, "SALIR", D.W - 54, 336, 84, 22, "rojo", 300) { Hotkey = K.Esc };
+            _sound = new Button(Root, G.Sfx.Muted ? "SONIDO: NO" : "SONIDO: SÍ", D.W - 40, 12, 72, 18, "gris", 300);
 
             new Txt(Root, $"PARTIDAS {G.Played}  VICTORIAS {G.Won}  RÉCORD {G.Best}", D.W / 2, 470, 1, D.C("d8ccf4"), Align.Center, 300);
             Run(Intro());
@@ -126,6 +127,11 @@ namespace Pacto.Game
             if (_help.Tick(G, dt)) G.Go(new HelpScreen());
             if (_cards.Tick(G, dt)) G.Go(new CollectionScreen());
             if (_quit.Tick(G, dt)) G.Quit();
+            if (_sound.Tick(G, dt))
+            {
+                G.Sfx.ToggleMute();
+                _sound.SetText(G.Sfx.Muted ? "SONIDO: NO" : "SONIDO: SÍ");
+            }
             if (PanelClicked(_leaguePanel, 230, 48)) G.Go(new LeagueRoadScreen());
             if (PanelClicked(_leaderPanel, 230, 46)) G.Go(new LeaderScreen("ELIGE TU LÍDER", false, id => { G.Leader = id; return new TitleScreen(); }));
 
@@ -156,7 +162,7 @@ namespace Pacto.Game
             y = Block(y, "i_espada", "COMBATE", "Tus tropas suben solas y luchan sin que intervengas. Al llenar el maná lanzan su habilidad. Las armas y hechizos actúan por su cuenta.");
             y = Block(y, "i_corazon", "VIDAS", "Empezáis con 5. Quien pierde un combate pierde 1 (o 2 si el rival acaba con 3 o más tropas vivas). Si pierdes una ronda, en la siguiente tienes remontada: una opción más y un cambio de cartas.");
             y = Block(y, "i_trofeo", "SINERGIAS Y LIGAS", "2 cartas de la misma facción dan un bonus; 4, el bonus grande. Gana trofeos para subir de Bronce a Maestro: cada liga trae su arena y un líder nuevo.");
-            y = Block(y, "i_corona", "LÍDERES", "Tu líder tiene un poder que se usa una vez por combate (botón de abajo o tecla Q) tras cargarse 4 segundos.");
+            y = Block(y, "i_corona", "LÍDERES", "Tu líder tiene un poder que se usa una vez por combate, tras cargarse 4 segundos: toca su retrato abajo (en PC, también la tecla Q).");
             _back = new Button(Root, "VOLVER", D.W / 2, 452, 110, 24, "azul", 300) { Hotkey = K.Esc };
         }
 

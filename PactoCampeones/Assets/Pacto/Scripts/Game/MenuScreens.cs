@@ -216,6 +216,7 @@ namespace Pacto.Game
         enum St { Menu, Hosting, Typing, Joining }
         St _st;
         Button _host, _join, _connect, _back;
+        readonly List<(Button b, char c)> _keys = new List<(Button, char)>();
         Txt _status, _ip, _info;
         Lockstep _net;
         string _typed;
@@ -227,18 +228,33 @@ namespace Pacto.Game
             Gfx.Rect(Root, 0, 0, D.W, D.H, new Color(0.04f, 0.02f, 0.08f, 0.5f), 1);
             new Txt(Root, "EN RED (LAN)", D.W / 2, 22, 2, D.Gold, Align.Center, 50, false, 0, true, D.C("3a1a08"));
             Gfx.Nine(Root, Art.Panel, D.W / 2, 92, 254, 80, 40);
-            _info = new Txt(Root, "LOS DOS ORDENADORES EN LA MISMA RED (WIFI O CABLE). UNO CREA LA PARTIDA Y EL OTRO SE UNE ESCRIBIENDO SU IP. CADA UNO JUEGA CON SU LÍDER.", D.W / 2, 92, 1, D.White, Align.Center, 43, false, 236);
+            _info = new Txt(Root, "LOS DOS MÓVILES EN LA MISMA RED WIFI. UNO CREA LA PARTIDA Y EL OTRO SE UNE ESCRIBIENDO SU IP. CADA UNO JUEGA CON SU LÍDER.", D.W / 2, 92, 1, D.White, Align.Center, 43, false, 236);
             var ld = Atlas.Leader(G.Leader);
             Gfx.Spr(Root, Art.Get("l_" + ld.Id), 40, 164, 45, 1, "lider");
             new Txt(Root, "TU LÍDER: " + ld.Name.ToUpperInvariant() + " (" + ld.Power.ToUpperInvariant() + ")", 62, 164, 1, D.Gold, Align.Left, 45);
 
             _host = new Button(Root, "CREAR PARTIDA", D.W / 2, 212, 160, 28, "verde", 300, 1);
             _join = new Button(Root, "UNIRSE A UNA PARTIDA", D.W / 2, 248, 160, 24, "morado", 300);
-            _ip = new Txt(Root, "", D.W / 2, 300, 2, D.White, Align.Center, 60);
-            _connect = new Button(Root, "CONECTAR", D.W / 2, 340, 120, 24, "verde", 300) { Hotkey = K.Enter };
+            _ip = new Txt(Root, "", D.W / 2, 289, 2, D.White, Align.Center, 60);
+            // teclado numérico en pantalla (en el móvil no hay teclado físico)
+            string pad = "123456789.0<";
+            for (int i = 0; i < pad.Length; i++)
+            {
+                char c = pad[i];
+                var b = new Button(Root, c == '<' ? "BORRAR" : c.ToString(), 75 + (i % 3) * 60, 312 + (i / 3) * 26, 54, 22, c == '<' ? "rojo" : "morado", 300);
+                b.SetActive(false);
+                _keys.Add((b, c));
+            }
+            _connect = new Button(Root, "CONECTAR", 205, 420, 100, 24, "verde", 300) { Hotkey = K.Enter };
             _connect.SetActive(false);
-            _status = new Txt(Root, "", D.W / 2, 380, 1, D.C("ffd080"), Align.Center, 60, false, 240);
-            _back = new Button(Root, "VOLVER", D.W / 2, 452, 110, 24, "azul", 300) { Hotkey = K.Esc };
+            _status = new Txt(Root, "", D.W / 2, 282, 1, D.C("ffd080"), Align.Center, 60, false, 240);
+            _back = new Button(Root, "VOLVER", 70, 452, 100, 24, "azul", 300) { Hotkey = K.Esc };
+        }
+
+        void ShowPad(bool on)
+        {
+            foreach (var (b, _) in _keys) b.SetActive(on);
+            _connect.SetActive(on);
         }
 
         public override void Tick(float dt)
@@ -256,21 +272,29 @@ namespace Pacto.Game
                 var map = Atlas.MapOfLeague(Leagues.Of(G.Best));
                 _net = Lockstep.Host(new System.Random().Next(1, int.MaxValue), map, G.Leader, G.PlayerName);
                 _st = St.Hosting;
-                _connect.SetActive(false);
+                ShowPad(false);
                 _ip.Set(string.Join(" / ", Lockstep.LocalAddresses()));
                 _ip.SetColor(D.Cyan);
+                _status.SetPos(D.W / 2, 320);
             }
             if (_join.Tick(G, dt) && _st != St.Hosting && _st != St.Joining)
             {
                 _st = St.Typing;
                 _typed = G.LastIp;
-                _connect.SetActive(true);
-                _status.Set("ESCRIBE LA IP DEL OTRO ORDENADOR (CIFRAS Y PUNTOS)");
+                ShowPad(true);
+                _status.SetPos(D.W / 2, 268);
+                _status.Set("ESCRIBE LA IP DEL OTRO MÓVIL U ORDENADOR");
             }
 
             if (_st == St.Typing)
             {
                 string add = InputX.Typed();
+                foreach (var (b, c) in _keys)
+                    if (b.Tick(G, dt))
+                    {
+                        if (c == '<') { if (_typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1); }
+                        else add += c;
+                    }
                 if (add.Length > 0 && _typed.Length < 15) { _typed += add; G.Sfx.Play(Snd.Tick, 0.5f); }
                 if (InputX.Down(K.Backspace) && _typed.Length > 0) _typed = _typed.Substring(0, _typed.Length - 1);
                 _ip.Set(_typed + ((int)(_time * 2) % 2 == 0 ? "_" : " "));
@@ -280,7 +304,8 @@ namespace Pacto.Game
                     G.LastIp = _typed;
                     _net = Lockstep.Join(_typed, G.Leader, G.PlayerName);
                     _st = St.Joining;
-                    _connect.SetActive(false);
+                    ShowPad(false);
+                    _status.SetPos(D.W / 2, 320);
                 }
             }
 

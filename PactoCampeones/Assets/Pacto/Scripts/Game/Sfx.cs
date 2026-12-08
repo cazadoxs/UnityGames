@@ -24,6 +24,7 @@ namespace Pacto.Game
 
         public Sfx(GameObject host)
         {
+            Muted = PlayerPrefs.GetInt("pacto.mudo", 0) == 1;
             _fx = host.AddComponent<AudioSource>();
             _fx.playOnAwake = false;
             _music = host.AddComponent<AudioSource>();
@@ -55,6 +56,8 @@ namespace Pacto.Game
         {
             Muted = !Muted;
             _music.mute = Muted;
+            PlayerPrefs.SetInt("pacto.mudo", Muted ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         // ------------------------------------------------------------------ síntesis

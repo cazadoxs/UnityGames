@@ -256,6 +256,31 @@ namespace Pacto.Game
             int hv = -1;
             for (int i = _offer.Count - 1; i >= 0; i--)
                 if (_offer[i].Contains(m)) { hv = i; break; }
+            if (InputX.Touch)
+            {
+                // en el móvil: un toque señala la carta (y la explica), otro toque la elige
+                if (G.Click)
+                {
+                    if (hv >= 0 && hv == _hover) { G.ConsumeClick(); Choose(hv, -1); return; }
+                    if (hv >= 0) { G.ConsumeClick(); _hover = hv; G.Sfx.Play(Snd.Hover, 0.8f); }
+                    else
+                    {
+                        _hover = -1;
+                        for (int i = 0; i < Loadout.Size; i++)
+                            if (_slots[i] != null && _slots[i].Contains(m)) ShowInfo(_slots[i].Id);
+                    }
+                }
+                if (_hover >= 0)
+                {
+                    var tid = _offer[_hover].Id;
+                    ShowInfo(tid);
+                    int th = Me.Loadout.IndexOf(tid);
+                    string what = th >= 0 ? $"MEJORA A {Me.Loadout.Slots[th].Stars + 1} ESTRELLAS" : Me.Loadout.Full ? "SUSTITUIRÁ A UNA DE TU MAZO" : "CARTA NUEVA";
+                    Hint(what + ". TOCA OTRA VEZ PARA ELEGIRLA", th >= 0 ? D.Gold : Me.Loadout.Full ? D.C("ff9a9a") : D.C("a0ffb0"));
+                }
+                else UpdateTop();
+                return;
+            }
             if (hv != _hover && hv >= 0) G.Sfx.Play(Snd.Hover, 0.6f);
             _hover = hv;
             if (hv >= 0)
@@ -294,7 +319,7 @@ namespace Pacto.Game
             {
                 _pendingId = id;
                 _st = St.Replacing;
-                Hint("¿CUÁL SUSTITUYES? (CLIC DCHO: CANCELAR)", D.C("ffb0b0"));
+                Hint(InputX.Touch ? "¿CUÁL SUSTITUYES? (TOCA FUERA PARA CANCELAR)" : "¿CUÁL SUSTITUYES? (CLIC DCHO: CANCELAR)", D.C("ffb0b0"));
                 G.Sfx.Play(Snd.Click);
                 return;
             }
@@ -321,7 +346,7 @@ namespace Pacto.Game
             for (int i = 0; i < _offer.Count; i++)
                 _offer[i].SetGlow(_offer[i].Id == _pendingId ? D.C("ffd040", 0.8f) : Color.clear);
 
-            if (G.RightClick || InputX.Down(K.Esc))
+            if (G.RightClick || InputX.Down(K.Esc) || (G.Click && over < 0))
             {
                 EndReplace();
                 _st = St.Choosing;
@@ -509,7 +534,7 @@ namespace Pacto.Game
             _reroll.Enabled = _m.CanReroll(_t) && _st == St.Choosing;
             _reroll.SetText($"CAMBIAR ({Me.Rerolls})");
             if (_st != St.Done && _st != St.Replacing)
-                Hint($"ELECCIÓN {Mathf.Min(Me.Picks + 1, Match.DrawsPerRound)} DE {Match.DrawsPerRound}: ELIGE UNA CARTA", D.White);
+                Hint($"ELECCIÓN {Mathf.Min(Me.Picks + 1, Match.DrawsPerRound)} DE {Match.DrawsPerRound}: " + (InputX.Touch ? "TOCA UNA CARTA" : "ELIGE UNA CARTA"), D.White);
         }
 
         void BuildSynergies()
@@ -580,7 +605,7 @@ namespace Pacto.Game
             new Txt(Root, "PASA EL ORDENADOR A J2. J1, ¡NO MIRES!", D.W / 2, 200, 1, D.White, Align.Center, 20, false, 240, true);
             var ld = _s.M.P(Team.Enemy).Leader;
             if (ld.HasValue) Gfx.Spr(Root, Art.Get("l_" + ld.Value), D.W / 2, 260, 20, 2, "lider");
-            new Txt(Root, "EN COMBATE, J2 USA SU PODER CON LA TECLA P", D.W / 2, 310, 1, D.Gold, Align.Center, 20, false, 240, true);
+            new Txt(Root, InputX.Touch ? "EN COMBATE, J2 USA SU PODER TOCANDO SU RETRATO (ARRIBA)" : "EN COMBATE, J2 USA SU PODER CON LA TECLA P O TOCANDO SU RETRATO", D.W / 2, 310, 1, D.Gold, Align.Center, 20, false, 240, true);
             _ok = new Button(Root, "ESTOY LISTO", D.W / 2, 370, 150, 30, "rojo", 300, 1) { Hotkey = K.Enter };
             G.Sfx.Play(Snd.Whoosh);
         }

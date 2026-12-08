@@ -269,6 +269,21 @@ namespace Pacto.Net
         public static List<string> LocalAddresses()
         {
             var list = new List<string>();
+            // primero las interfaces de red (en Android el nombre del equipo no suele resolver a la IP de la wifi)
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        var a = ua.Address;
+                        if (a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a) && !list.Contains(a.ToString())) list.Add(a.ToString());
+                    }
+                }
+            }
+            catch { }
+            if (list.Count > 0) return list;
             try
             {
                 foreach (var a in Dns.GetHostAddresses(Dns.GetHostName()))

@@ -229,7 +229,7 @@ namespace Pacto.Game
             _ring.sharedMaterial = Art.Additive;
             _ring.color = Color.clear;
             _state = new Txt(_root, "", 0, size / 2 + 6, 1, D.Gold, Align.Center, order + 5, true, 0, true);
-            if (hotkey.HasValue && clickable) _key = new Txt(_root, hotkey.Value.ToString(), size / 2 + 1, -size / 2 - 2, 1, D.White, Align.Center, order + 6, true, 0, true);
+            if (hotkey.HasValue && clickable && InputX.HasKeyboard) _key = new Txt(_root, hotkey.Value.ToString(), size / 2 + 1, -size / 2 - 2, 1, D.White, Align.Center, order + 6, true, 0, true);
         }
 
         public void SetPending() => _pending = true;
