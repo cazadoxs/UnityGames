@@ -8,20 +8,29 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 from px import *
-import unidades, interfaz, fondos, fuente
+import unidades, interfaz, fondos, fuente, animacion
+
+
+def strip(rows, team):
+    """Tira de 8 fotogramas animados (24x24 cada uno) a partir del mapa del campeón."""
+    raw = place(from_map(rows, team), (22, 22))
+    out = Image.new("RGBA", (24 * animacion.FRAMES, 24), (0, 0, 0, 0))
+    for k, f in enumerate(animacion.frames(raw)):
+        out.alpha_composite(outline(f), (k * 24, 0))
+    return out
 
 
 def build_units():
     sheet = []
     for name, rows in unidades.UNITS.items():
-        for team in ("azul", "rojo"):
-            img = place(outline(from_map(rows, team)), (24, 24))
-            save(img, "u_%s_%s" % (name, team))
-            if team == "azul":
-                save(white(img), "u_%s_b" % name)
-                sheet.append(img)
-            else:
-                sheet.append(img)
+        card = place(outline(from_map(rows, "azul")), (24, 24))
+        save(card, "u_%s_carta" % name)
+        # tus tropas, de espaldas y en azul; las del rival, de frente y en rojo
+        for team, view in (("azul", animacion.back_map(name, rows)), ("rojo", rows)):
+            st = strip(view, team)
+            save(st, "u_%s_%s" % (name, team))
+            save(white(st), "u_%s_%s_b" % (name, team))
+            sheet.append(st)
     for name, rows in unidades.SPELLS.items():
         img = place(outline(from_map(rows)), (24, 24), bottom=False)
         save(img, "h_" + name)
@@ -31,10 +40,14 @@ def build_units():
 
 def preview(sprites):
     cols = 10
-    rows = (len(sprites) + cols - 1) // cols
-    sheet = Image.new("RGBA", (cols * 28, rows * 28), (60, 50, 80, 255))
-    for i, s in enumerate(sprites):
-        sheet.alpha_composite(s, ((i % cols) * 28 + 2, (i // cols) * 28 + 2))
+    sheet = Image.new("RGBA", (cols * 28 * 2, 28 * ((len(sprites) + 1) // 2)), (60, 50, 80, 255))
+    x = y = 0
+    for s in sprites:
+        if x + s.width + 2 > sheet.width:
+            x, y = 0, y + 28
+        sheet.alpha_composite(s, (x + 2, y + 2))
+        x += s.width + 6
+    sheet = sheet.crop((0, 0, sheet.width, y + 28))
     names = sorted(f for f in os.listdir(OUT) if f.endswith(".png") and not f.startswith(("u_", "h_", "bg_", "fuente")))
     extra = [Image.open(os.path.join(OUT, n)).convert("RGBA") for n in names]
     w = cols * 28
@@ -49,7 +62,7 @@ def preview(sprites):
         line_h = max(line_h, e.height)
     strip = strip.crop((0, 0, w, y + line_h + 2))
     bgs = [Image.open(os.path.join(OUT, n + ".png")).convert("RGBA") for n in ("bg_menu", "bg_taberna", "bg_arena")]
-    full = Image.new("RGBA", (max(w, 3 * 272), sheet.height + strip.height + 482), (60, 50, 80, 255))
+    full = Image.new("RGBA", (max(w, sheet.width, 3 * 272), sheet.height + strip.height + 482), (60, 50, 80, 255))
     full.alpha_composite(sheet, (0, 0))
     full.alpha_composite(strip, (0, sheet.height))
     for i, b in enumerate(bgs):

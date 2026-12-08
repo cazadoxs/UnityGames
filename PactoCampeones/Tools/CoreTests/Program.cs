@@ -24,9 +24,9 @@ static class Program
         // ---- tabla de cartas
         for (int i = 0; i < Cards.All.Count; i++) Check((int)Cards.All[i].Id == i, "orden de cartas " + i);
         Check(Cards.All.Select(c => c.Name).Distinct().Count() == Cards.All.Count, "nombres únicos");
-        Check(Cards.Draftable.Count == 19, "19 cartas en el draft");
+        Check(Cards.Draftable.Count == 23, "23 cartas en el draft");
         foreach (Faction f in Enum.GetValues(typeof(Faction)))
-            Check(Cards.Draftable.Count(id => Cards.Get(id).Faction == f) >= 4, "al menos 4 cartas de " + f);
+            Check(Cards.Draftable.Count(id => Cards.Get(id).Faction == f) >= 5, "al menos 5 cartas de " + f);
 
         // ---- rng
         var r1 = new Rng(7); var r2 = new Rng(7);

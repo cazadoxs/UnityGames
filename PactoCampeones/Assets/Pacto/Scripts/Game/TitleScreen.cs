@@ -8,8 +8,9 @@ namespace Pacto.Game
     /// <summary>Menú principal: castillo al anochecer, título, campeones, liga y botones.</summary>
     public sealed class TitleScreen : GameScreen
     {
-        Button _play, _help, _quit;
+        Button _play, _cards, _help, _quit;
         Transform _title;
+        readonly List<(SpriteRenderer sr, CardId id, float phase)> _anim = new List<(SpriteRenderer, CardId, float)>();
         readonly List<(Transform t, float phase, float baseY, float x)> _heroes = new List<(Transform, float, float, float)>();
         float _time, _fireflies, _auto;
 
@@ -34,8 +35,9 @@ namespace Pacto.Game
                 float y = 404 + (i % 2) * 8;
                 var sh = Gfx.Spr(Root, Art.Get("ui_sombra"), x, y, 40 + i * 2, 1);
                 sh.color = new Color(0, 0, 0, 0.4f);
-                var u = Gfx.Spr(Root, Art.Unit(ids[i], i % 2 == 0 ? Team.Player : Team.Enemy), x, y, 41 + i * 2, 1, ids[i].ToString());
+                var u = Gfx.Spr(Root, i % 2 == 0 ? Art.UnitFront(ids[i]) : Art.UnitFrame(ids[i], Team.Enemy, 0), x, y, 41 + i * 2, 1, ids[i].ToString());
                 _heroes.Add((u.transform, i * 0.7f, y, x));
+                if (i % 2 == 1) _anim.Add((u, ids[i], i * 0.7f));
             }
 
             int tr = G.Trophies, lg = Leagues.Of(tr);
@@ -50,9 +52,10 @@ namespace Pacto.Game
             string next = lg < Leagues.Names.Length - 1 ? $"{Leagues.Min[lg + 1] - tr} PARA {Leagues.Names[lg + 1]}" : "¡LIGA MÁXIMA!";
             new Txt(panel, next, 0, 15, 1, D.C("d8ccf4"), Align.Center, 103, true, 0, true);
 
-            _play = new Button(Root, "JUGAR", D.W / 2, 226, 140, 30, "verde", 300, 2) { Hotkey = K.Enter };
-            _help = new Button(Root, "CÓMO JUGAR", D.W / 2, 264, 120, 22, "azul", 300);
-            _quit = new Button(Root, "SALIR", D.W / 2, 292, 120, 22, "rojo", 300) { Hotkey = K.Esc };
+            _play = new Button(Root, "JUGAR", D.W / 2, 222, 140, 30, "verde", 300, 2) { Hotkey = K.Enter };
+            _cards = new Button(Root, "CARTAS", D.W / 2, 256, 120, 22, "oro", 300);
+            _help = new Button(Root, "CÓMO JUGAR", D.W / 2, 282, 120, 22, "azul", 300);
+            _quit = new Button(Root, "SALIR", D.W / 2, 308, 120, 22, "rojo", 300) { Hotkey = K.Esc };
 
             new Txt(Root, $"PARTIDAS {G.Played}  VICTORIAS {G.Won}", D.W / 2, 470, 1, D.C("d8ccf4"), Align.Center, 300);
             Run(Intro());
@@ -80,6 +83,7 @@ namespace Pacto.Game
                 float b = Mathf.Abs(Mathf.Sin(_time * 3f + ph)) * 3;
                 t.position = D.P(x, by - b);
             }
+            foreach (var (sr, id, ph) in _anim) sr.sprite = Art.UnitFrame(id, Team.Enemy, (int)(_time * 2.5f + ph) % 2);
 
             _fireflies -= dt;
             if (_fireflies <= 0)
@@ -90,6 +94,7 @@ namespace Pacto.Game
 
             if (_play.Tick(G, dt)) G.Go(new DraftScreen(NewMatch()));
             if (_help.Tick(G, dt)) G.Go(new HelpScreen());
+            if (_cards.Tick(G, dt)) G.Go(new CollectionScreen());
             if (_quit.Tick(G, dt)) G.Quit();
 
             if (G.AutoPlay)
@@ -123,7 +128,7 @@ namespace Pacto.Game
             new Txt(Root, "CÓMO JUGAR", D.W / 2, 22, 2, D.Gold, Align.Center, 50);
             float y = 50;
             y = Block(y, "i_cambiar", "DRAFT", "Cada ronda eliges 3 veces una carta entre 3. Tu mazo tiene 4 huecos. Si repites una carta, sube de estrella (hasta 3). Con el mazo lleno, eliges qué carta sustituir.");
-            y = Block(y, "i_espada", "COMBATE", "Tus tropas bajan solas por el campo y luchan sin que intervengas. Al llenar el maná lanzan su habilidad. Las cartas de grupo sacan varias tropas y las armas y hechizos actúan por su cuenta.");
+            y = Block(y, "i_espada", "COMBATE", "Tus tropas suben solas por el campo hacia la base rival y luchan sin que intervengas. Al llenar el maná lanzan su habilidad. Las cartas de grupo sacan varias tropas y las armas y hechizos actúan por su cuenta.");
             y = Block(y, "i_corazon", "VIDAS", "Empezáis con 5. Quien pierde un combate pierde 1 (o 2 si el rival acaba con 3 o más tropas vivas). Si pierdes una ronda, en la siguiente tienes remontada: una opción más y un cambio de cartas.");
             y = Block(y, "i_trofeo", "SINERGIAS Y LIGAS", "2 cartas de la misma facción dan un bonus; 4, el bonus grande. Gana trofeos para subir de Bronce a Maestro.");
             _back = new Button(Root, "VOLVER", D.W / 2, 452, 110, 24, "azul", 300) { Hotkey = K.Esc };

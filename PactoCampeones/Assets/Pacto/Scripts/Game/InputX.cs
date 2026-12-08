@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace Pacto.Game
 {
-    public enum K { Esc, Space, Enter, Tab, Q, E, F1, F2, Backspace }
+    public enum K { Esc, Space, Enter, Tab, Q, E, F1, F2, Backspace, Left, Right, One, Two, Three, Four }
 
     /// <summary>Entrada compatible con el Input Manager clásico y con el paquete Input System.</summary>
     public static class InputX
@@ -30,6 +30,12 @@ namespace Pacto.Game
                 case K.F1: return kb.f1Key.wasPressedThisFrame;
                 case K.F2: return kb.f2Key.wasPressedThisFrame;
                 case K.Backspace: return kb.backspaceKey.wasPressedThisFrame;
+                case K.Left: return kb.leftArrowKey.wasPressedThisFrame;
+                case K.Right: return kb.rightArrowKey.wasPressedThisFrame;
+                case K.One: return kb.digit1Key.wasPressedThisFrame;
+                case K.Two: return kb.digit2Key.wasPressedThisFrame;
+                case K.Three: return kb.digit3Key.wasPressedThisFrame;
+                case K.Four: return kb.digit4Key.wasPressedThisFrame;
             }
             return false;
         }
@@ -51,6 +57,12 @@ namespace Pacto.Game
                 case K.F1: return Input.GetKeyDown(KeyCode.F1);
                 case K.F2: return Input.GetKeyDown(KeyCode.F2);
                 case K.Backspace: return Input.GetKeyDown(KeyCode.Backspace);
+                case K.Left: return Input.GetKeyDown(KeyCode.LeftArrow);
+                case K.Right: return Input.GetKeyDown(KeyCode.RightArrow);
+                case K.One: return Input.GetKeyDown(KeyCode.Alpha1);
+                case K.Two: return Input.GetKeyDown(KeyCode.Alpha2);
+                case K.Three: return Input.GetKeyDown(KeyCode.Alpha3);
+                case K.Four: return Input.GetKeyDown(KeyCode.Alpha4);
             }
             return false;
         }

@@ -96,12 +96,17 @@ namespace Pacto.Game
         }
 
         static readonly Vector2 Feet = new Vector2(0.5f, 1f / 24f);
-        public static Sprite Unit(CardId id, Team t) => Get("u_" + id + (t == Team.Player ? "_azul" : "_rojo"), 0, Feet);
-        public static Sprite UnitWhite(CardId id) => Get("u_" + id + "_b", 0, Feet);
+        public const int UnitFrames = 8;
+        /// <summary>Fotogramas de la tira: 0-1 reposo, 2-5 andar, 6-7 ataque. Tus tropas, de espaldas; las del rival, de frente.</summary>
+        public static Sprite UnitFrame(CardId id, Team t, int frame, bool white = false) =>
+            Cut("u_" + id + (t == Team.Player ? "_azul" : "_rojo") + (white ? "_b" : ""), new Rect(Mathf.Clamp(frame, 0, UnitFrames - 1) * 24, 0, 24, 24), Feet);
+        public static Sprite Unit(CardId id, Team t) => UnitFrame(id, t, 0);
+        /// <summary>El campeón de frente y en azul (cartas, menú).</summary>
+        public static Sprite UnitFront(CardId id) => Get("u_" + id + "_carta", 0, Feet);
 
         /// <summary>Ilustración de la carta: el campeón (en azul) o el arte del hechizo, con el pivote abajo.</summary>
         public static Sprite CardArt(CardId id) =>
-            Cards.Get(id).IsSpell ? Get("h_" + id, 0, new Vector2(0.5f, 0)) : Get("u_" + id + "_azul", 0, new Vector2(0.5f, 0));
+            Cards.Get(id).IsSpell ? Get("h_" + id, 0, new Vector2(0.5f, 0)) : Get("u_" + id + "_carta", 0, new Vector2(0.5f, 0));
 
         public static string FactionKey(Faction f) => f switch
         {

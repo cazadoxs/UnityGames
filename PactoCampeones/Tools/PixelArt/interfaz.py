@@ -372,10 +372,12 @@ def fx():
         "fx_cruz": [".e.", "eee", ".e."],
         "fx_meteoro": ["......oo....", "....oorroo..", "...orryyro..", "..orryxyyro.", "..oryyyyyro.", "..orryyyrro.", "...orRRRro..", "...RRMRRR...", "..RMRRRMRR..", "..RRRMRRR...", "...RRRR.....", "............"],
         "fx_barril": ["....y.", "...o..", ".bbBbb", "bBbbbB", "GGGGGG", "bBrrbB", "GGGGGG", "bBbbbB", ".bbbb."],
+        "fx_bomba_hielo": ["....y..", "...o...", "..GgG..", ".CcxcC.", "CcxccnC", "CccccnC", "CcccnnC", ".CnnnC.", "..CCC.."],
+        "fx_virote": ["......o..", "bbbbbbyo.", "......o.."],
     }
     for name, rows in maps.items():
         img = from_map(rows)
-        save(outline(img) if name in ("fx_meteoro", "fx_barril", "fx_flecha", "fx_flecha_hielo") else img, name)
+        save(outline(img) if name in ("fx_meteoro", "fx_barril", "fx_flecha", "fx_flecha_hielo", "fx_bomba_hielo", "fx_virote") else img, name)
     # sombra
     sh = new(16, 6)
     for y in range(6):
@@ -383,3 +385,19 @@ def fx():
             if ((x - 7.5) / 8) ** 2 + ((y - 2.5) / 3) ** 2 < 1:
                 sh.putpixel((x, y), (0, 0, 0, 255))
     save(sh, "ui_sombra")
+
+    # tronco rodante visto desde arriba: 2 fotogramas con la corteza girando
+    for f in range(2):
+        t = new(46, 12)
+        for y in range(1, 11):
+            for x in range(2, 44):
+                c = (156, 102, 58) if (y + f * 2) % 4 else (98, 62, 38)
+                if y in (1, 10):
+                    c = (98, 62, 38)
+                pset(t, x, y, c)
+            for x in (0, 1, 44, 45):
+                pset(t, x, y, (190, 134, 44) if y in (2, 9) or x in (0, 45) else (240, 200, 120))
+            pset(t, 1 if y % 3 else 0, y, (98, 62, 38))
+        for x in range(4, 42, 9):
+            pset(t, x + f * 4, 4 + (x % 3), (110, 190, 84))
+        save(outline(t), "fx_tronco%d" % f)

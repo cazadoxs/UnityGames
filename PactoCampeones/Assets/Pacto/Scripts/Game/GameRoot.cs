@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using Pacto.Core;
 using UnityEngine;
@@ -229,9 +230,9 @@ namespace Pacto.Game
         void UpdateFade(float udt)
         {
             if (_phase == 0) return;
-            _fade += udt / 0.28f;
-            float a = _phase == 1 ? _fade : 1 - _fade;
-            _cover.color = new Color(0.05f, 0.03f, 0.1f, Ease.InOut(a));
+            _fade += udt / 0.36f;
+            float a = Mathf.Clamp01(_phase == 1 ? _fade : 1 - _fade);
+            Wipe(a, _phase == 1);
             if (_fade < 1) return;
             if (_phase == 1)
             {
@@ -244,7 +245,38 @@ namespace Pacto.Game
             else
             {
                 _phase = 0;
-                _cover.color = Color.clear;
+                Wipe(0, false);
+            }
+        }
+
+        // cortinilla de rombos de pixel art: se cierra en diagonal y se abre igual
+        const int Cell = 16;
+        readonly List<(SpriteRenderer sr, float delay)> _cells = new List<(SpriteRenderer, float)>();
+
+        void Wipe(float a, bool closing)
+        {
+            if (_cells.Count == 0)
+            {
+                var root = Gfx.Group(transform, "cortinilla");
+                int cols = D.W / Cell + 2, rows = D.H / Cell + 2;
+                float maxD = cols + rows;
+                for (int y = 0; y < rows; y++)
+                    for (int x = 0; x < cols; x++)
+                    {
+                        var sr = Gfx.Spr(root, Art.Pixel, x * Cell, y * Cell, 5000, 1, "rombo");
+                        sr.color = D.C("1a1030");
+                        sr.transform.rotation = Quaternion.Euler(0, 0, 45);
+                        sr.transform.localScale = Vector3.zero;
+                        _cells.Add((sr, (x + y) / maxD));
+                    }
+            }
+            foreach (var (sr, delay) in _cells)
+            {
+                float d = closing ? delay : 1 - delay;
+                float k = Mathf.Clamp01(a * 2f - d);
+                float size = Mathf.Round(k * Cell * 1.5f);
+                sr.transform.localScale = new Vector3(size, size, 1);
+                sr.enabled = size > 0;
             }
         }
 

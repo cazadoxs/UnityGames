@@ -59,7 +59,7 @@ namespace Pacto.Game
             new Txt(Root, "RONDA " + _m.Round, D.W / 2, 8, 1, D.Gold, Align.Center, 55);
             for (int i = 0; i < Match.DrawsPerRound; i++)
                 _pips.Add(Gfx.Spr(Root, Art.Get("i_estrella_vacia"), D.W / 2 - 11 + i * 11, 19, 56, 1, "pip"));
-            _hint = new Txt(Root, "", D.W / 2, 40, 1, D.White, Align.Center, 60, true, 256);
+            _hint = new Txt(Root, "", D.W / 2, 33, 1, D.White, Align.Center, 60, true, 256);
 
             // panel de información
             Gfx.Nine(Root, Art.PanelDark, D.W / 2, InfoY, 256, 58, 40, false, "info");
@@ -122,6 +122,12 @@ namespace Pacto.Game
                 var cv = new CardView(Root, ids[i], StarsIfPicked(ids[i]), D.W / 2, -80, 600 + i * 40, n < 4);
                 cv.SetFace(false);
                 _offer.Add(cv);
+                // etiqueta encima de la carta: mejora una que ya tienes, es nueva o sustituirá a otra
+                bool up = Me.Loadout.IndexOf(ids[i]) >= 0;
+                string label = up ? "MEJORA" : Me.Loadout.Full ? "CAMBIO" : "NUEVA";
+                int ord = 600 + i * 40 + 30;
+                Gfx.Nine(cv.Root, Art.Button(up ? "oro" : Me.Loadout.Full ? "rojo" : "verde"), 0, -cv.H / 2 - 12, Txt.Measure(label) + 10, 13, ord, true, "etiqueta");
+                new Txt(cv.Root, label, 0, -cv.H / 2 - 13, 1, Color.white, Align.Center, ord + 1, true, 0, true);
             }
             for (int i = 0; i < n; i++)
             {
@@ -277,7 +283,7 @@ namespace Pacto.Game
             {
                 _pendingId = id;
                 _st = St.Replacing;
-                Hint("TOCA LA CARTA DEL MAZO QUE QUIERES SUSTITUIR (CLIC DERECHO: CANCELAR)", D.C("ffb0b0"));
+                Hint("¿CUÁL SUSTITUYES? (CLIC DCHO: CANCELAR)", D.C("ffb0b0"));
                 G.Sfx.Play(Snd.Click);
                 return;
             }

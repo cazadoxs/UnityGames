@@ -9,9 +9,13 @@ Juego de cartas con combates automáticos para PC, hecho en **Unity 6** (6000.1.
   - Con el mazo lleno, al coger otra distinta eliges cuál sustituir (clic derecho o Esc para cancelar).
 - **Tipos de carta:**
   - Unidades: un campeón.
-  - Grupos: varias unidades con una sola carta (Banda de trasgos x3, Lanceros del norte x2).
+  - Grupos: varias unidades con una sola carta (Banda de trasgos x3, Lanceros del norte x2, Enjambre de murciélagos x4, Ballesteros de brasa x2).
   - Hechizos: actúan solos durante el combate (meteoros, ventisca, bendición, maldición).
-  - Armas: el Barril explosivo se lanza desde tu base al grupo enemigo más denso.
+  - Armas: se lanzan desde tu base.
+    - Barril explosivo: cae sobre el grupo enemigo más denso.
+    - Bomba de escarcha: daña y congela.
+    - Tronco rodante: arrolla todo un carril, empuja y aturde.
+  - En el menú, **Cartas** enseña la colección completa (23 cartas) con sus cifras y el campeón animado.
 - **Combate:** los campeones luchan solos.
   - Tanques, luchadores y asesinos van delante; magos, tiradores y apoyos, detrás.
   - Cada ataque llena el maná; al llenarse, lanzan su habilidad.
@@ -58,7 +62,9 @@ pip install pillow
 python3 Tools/PixelArt/generar_pixelart.py
 ```
 
-Cada sprite es un mapa de letras (una letra por color de la paleta), con contorno de 1 píxel añadido por código. Los campeones miden 24×24 y salen en versión azul (tuya) y roja (rival). `Tools/PixelArt/preview.png` muestra una hoja con todo.
+Cada sprite es un mapa de letras (una letra por color de la paleta), con contorno de 1 píxel añadido por código. Los campeones miden 24×24.
+
+`Tools/PixelArt/animacion.py` saca de cada mapa una tira de 8 fotogramas: reposo, andar y atacar. Tus tropas salen de espaldas y en azul, porque suben hacia el rival. Las del rival salen de frente y en rojo. `Tools/PixelArt/preview.png` muestra una hoja con todo.
 
 El juego se dibuja en una pantalla virtual de 270×480 píxeles que se escala a la ventana sin suavizado.
 

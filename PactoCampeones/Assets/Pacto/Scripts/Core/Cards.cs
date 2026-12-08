@@ -10,6 +10,7 @@ namespace Pacto.Core
         Asesina, Nigromante, Espectro,
         LluviaMeteoros, Bendicion, Ventisca, Maldicion,
         BandaTrasgos, Lanceros, Barril,
+        Murcielagos, Ballesteros, BombaHielo, Tronco,
         Esqueleto, // invocación, no sale en el draft
     }
 
@@ -77,7 +78,7 @@ namespace Pacto.Core
                 Hp = 460, Atk = 34, AtkSpeed = 0.75f, Range = 4.6f, Speed = 1.6f, ManaMax = 90,
                 Ability = "Alzar muertos", AbilityDesc = "Invoca dos esqueletos que luchan a su lado." },
             new CardDef { Id = CardId.Espectro, Name = "Espectro", Faction = Faction.Sombra, Role = Role.Luchador, Rarity = Rarity.Comun,
-                Hp = 620, Atk = 45, AtkSpeed = 0.9f, Range = 1.3f, Speed = 2.1f, ManaMax = 90,
+                Hp = 580, Atk = 44, AtkSpeed = 0.9f, Range = 1.3f, Speed = 2.1f, ManaMax = 90,
                 Ability = "Drenar alma", AbilityDesc = "Daña al objetivo y se cura lo mismo.", Passive = "Roba un 15 % del daño que hace." },
 
             new CardDef { Id = CardId.LluviaMeteoros, Name = "Lluvia de meteoros", Faction = Faction.Llama, Kind = CardKind.Spell, Role = Role.Hechizo, Rarity = Rarity.Epica,
@@ -97,6 +98,17 @@ namespace Pacto.Core
                 Ability = "Grupo", AbilityDesc = "Sin habilidad.", Passive = "Saca 2 lanceros que atacan desde algo más lejos." },
             new CardDef { Id = CardId.Barril, Name = "Barril explosivo", Faction = Faction.Llama, Kind = CardKind.Spell, Role = Role.Hechizo, Rarity = Rarity.Rara,
                 Atk = 360, Ability = "Arma", AbilityDesc = "A los 2 s lanza un barril de pólvora al grupo enemigo más denso." },
+
+            new CardDef { Id = CardId.Murcielagos, Name = "Enjambre de murciélagos", Faction = Faction.Sombra, Role = Role.Asesino, Rarity = Rarity.Comun, Count = 4,
+                Hp = 150, Atk = 22, AtkSpeed = 1.5f, Range = 0.9f, Speed = 3.6f, ManaMax = 0,
+                Ability = "Grupo", AbilityDesc = "Sin habilidad.", Passive = "Saca 4 murciélagos veloces que roban un 30 % del daño que hacen." },
+            new CardDef { Id = CardId.Ballesteros, Name = "Ballesteros de brasa", Faction = Faction.Llama, Role = Role.Tirador, Rarity = Rarity.Rara, Count = 2,
+                Hp = 300, Atk = 34, AtkSpeed = 0.9f, Range = 4.8f, Speed = 1.8f, ManaMax = 0,
+                Ability = "Grupo", AbilityDesc = "Sin habilidad.", Passive = "Saca 2 ballesteros cuyos virotes queman durante 2 s." },
+            new CardDef { Id = CardId.BombaHielo, Name = "Bomba de escarcha", Faction = Faction.Escarcha, Kind = CardKind.Spell, Role = Role.Hechizo, Rarity = Rarity.Rara,
+                Atk = 250, Ability = "Arma", AbilityDesc = "A los 2,5 s lanza una bomba helada al grupo más denso: daña y congela." },
+            new CardDef { Id = CardId.Tronco, Name = "Tronco rodante", Faction = Faction.Raiz, Kind = CardKind.Spell, Role = Role.Hechizo, Rarity = Rarity.Epica,
+                Atk = 290, Ability = "Arma", AbilityDesc = "A los 3 s rueda un tronco por el carril más lleno: golpea, empuja y aturde." },
 
             new CardDef { Id = CardId.Esqueleto, Name = "Esqueleto", Faction = Faction.Sombra, Role = Role.Luchador, Rarity = Rarity.Comun, InDraft = false,
                 Hp = 230, Atk = 28, AtkSpeed = 1.0f, Range = 1.1f, Speed = 2.2f, ManaMax = 0, Ability = "", AbilityDesc = "" },

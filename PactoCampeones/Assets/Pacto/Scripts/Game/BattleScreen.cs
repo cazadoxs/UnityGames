@@ -18,7 +18,10 @@ namespace Pacto.Game
         public float Flash, LungeT, Trail = 1, Drop, DeathT = -1, LeapT = -1, Fade = 1, Cheer;
         public Vector2 LungeDir, LeapFrom, LeapTo;
         public bool Recoil;
-        float _ember;
+        float _ember, _walk;
+        int _frame = -1;
+        bool _faceLeft, _flying;
+        readonly SpriteRenderer _foot;
         const int BarW = 16;
         const float BarY = -28;
 
@@ -30,11 +33,17 @@ namespace Pacto.Game
             Root.position = D.P(at);
             Shadow = Gfx.Spr(Root, Art.Get("ui_sombra"), 0, 0, 50, 1, "sombra", true);
             var tc = D.TeamColor(u.Team);
-            Shadow.color = new Color(tc.r * 0.3f, tc.g * 0.3f, tc.b * 0.3f, 0.7f);
+            // aro del color del equipo bajo los pies: se distingue de un vistazo quién es quién
+            Shadow.color = new Color(tc.r, tc.g, tc.b, 0.55f);
+            _foot = Gfx.Spr(Root, Art.Get("ui_sombra"), 0, -1, 49, 1, "sombra_oscura", true);
+            _foot.transform.localScale = new Vector3(0.75f, 0.67f, 1);
+            _foot.color = new Color(0, 0, 0, 0.45f);
 
             Body = Gfx.Group(Root, "cuerpo", 0, 0, true);
-            Spr = Gfx.Spr(Body, Art.Unit(u.Card, u.Team), 0, 0, 200, 1, "spr", true);
-            White = Gfx.Spr(Body, Art.UnitWhite(u.Card), 0, 0, 201, 1, "blanco", true);
+            Spr = Gfx.Spr(Body, Art.UnitFrame(u.Card, u.Team, 0), 0, 0, 200, 1, "spr", true);
+            White = Gfx.Spr(Body, Art.UnitFrame(u.Card, u.Team, 0, true), 0, 0, 201, 1, "blanco", true);
+            _faceLeft = u.Id % 2 == 1;
+            _flying = u.Card == CardId.Murcielagos;
             White.color = Color.clear;
             Bubble = Gfx.Spr(Body, Art.Get("fx_burbuja"), 0, -11, 202, 1, "burbuja", true);
             Bubble.color = Color.clear;
@@ -84,6 +93,7 @@ namespace Pacto.Game
             }
             if (Drop > 0) { Drop -= dt; hop = Mathf.Max(hop, Ease.InCubic(Drop / 0.4f) * 160); }
             if (Cheer > 0) { Cheer -= dt; hop = Mathf.Max(hop, Mathf.Abs(Mathf.Sin(Cheer * 9)) * 5); }
+            if (_flying && DeathT < 0) hop += 6 + Mathf.Round(Mathf.Sin(time * 7 + U.Id) * 2);
             Root.position = D.P(pos);
 
             int order = BattleScreen.Order(pos.y);
@@ -92,19 +102,39 @@ namespace Pacto.Game
             Bubble.sortingOrder = order + 2;
             foreach (var s in _stun) s.sortingOrder = order + 3;
 
-            bool moving = (Cur - Prev).sqrMagnitude > 0.04f && U.Alive && !U.Stunned;
-            float bob = moving ? (Mathf.Sin(time * 14 + U.Id) > 0 ? 1 : 0) : (Mathf.Sin(time * 3 + U.Id) > 0.6f ? 1 : 0) * 0;
+            var vel = Cur - Prev;
+            bool moving = vel.sqrMagnitude > 0.04f && U.Alive && !U.Stunned;
+            if (moving && Mathf.Abs(vel.x) > 0.15f) _faceLeft = vel.x < 0;
             var off = Vector2.zero;
+            int frame;
             if (LungeT > 0)
             {
                 LungeT -= dt;
                 float k = Ease.Bump(1 - LungeT / 0.18f);
                 off = LungeDir * (Recoil ? -2 : 5) * k;
+                if (Mathf.Abs(LungeDir.x) > 0.25f) _faceLeft = LungeDir.x < 0;
+                frame = LungeT > 0.1f ? 6 : 7;
+            }
+            else if (!U.Alive || U.Stunned) frame = 0;
+            else if (moving)
+            {
+                _walk += dt * (6 + U.Speed * 2);
+                frame = 2 + (int)_walk % 4;
+            }
+            else frame = (int)(time * 2.2f + U.Id * 0.37f) % 2;
+            if (_flying && U.Alive) frame = moving ? 2 + (int)(time * 14 + U.Id) % 4 : 2 + (int)(time * 10 + U.Id) % 4;
+            if (frame != _frame)
+            {
+                _frame = frame;
+                Spr.sprite = Art.UnitFrame(U.Card, U.Team, frame);
+                White.sprite = Art.UnitFrame(U.Card, U.Team, frame, true);
             }
             if (Flash > 0) { Flash -= dt; off.x += Random.value < 0.5f ? -1 : 1; }
-            Body.localPosition = D.L(off.x, off.y - bob - hop);
-            Spr.flipX = White.flipX = U.Facing < 0;
-            var shc = Shadow.color; shc.a = 0.7f * Fade * Mathf.Clamp01(1 - hop / 80); Shadow.color = shc;
+            Body.localPosition = D.L(off.x, off.y - hop);
+            Spr.flipX = White.flipX = _faceLeft;
+            float sa = Fade * Mathf.Clamp01(1 - hop / 80) * (_flying ? 0.7f : 1);
+            var shc = Shadow.color; shc.a = 0.55f * sa; Shadow.color = shc;
+            _foot.color = new Color(0, 0, 0, 0.45f * sa);
 
             // tinte de estados
             var tint = Color.white;
@@ -115,7 +145,8 @@ namespace Pacto.Game
             if (U.TauntT > 0) tint = Color.Lerp(tint, D.C("ffc0a0"), 0.2f);
             tint.a = Fade;
             Spr.color = tint;
-            White.color = new Color(1, 1, 1, Flash > 0 ? Fade : 0);
+            // destello corto y algo transparente: con muchos golpes seguidos no se queda en blanco
+            White.color = new Color(1, 1, 1, Flash > 0.03f ? 0.85f * Fade : 0);
 
             Bubble.color = U.Shield > 0 && U.Alive ? D.C("bfe6ff", 0.55f + 0.15f * Mathf.Sin(time * 6)) : Color.clear;
             bool stunned = U.Alive && U.StunT > 0 && !U.Frozen;
@@ -142,7 +173,7 @@ namespace Pacto.Game
                 DeathT += dt;
                 float k = Mathf.Clamp01(DeathT / 0.6f);
                 Fade = (int)(DeathT * 16) % 2 == 0 ? 1 - k : (1 - k) * 0.4f;
-                Body.localRotation = Quaternion.Euler(0, 0, (U.Facing > 0 ? 1 : -1) * (k > 0.25f ? 90 : 0));
+                Body.localRotation = Quaternion.Euler(0, 0, (_faceLeft ? -1 : 1) * (k > 0.25f ? 90 : 0));
                 Body.localPosition += D.L(0, 4 * k);
                 if (k >= 1) Root.gameObject.SetActive(false);
             }
@@ -376,6 +407,7 @@ namespace Pacto.Game
             switch (k)
             {
                 case ProjKind.Ember:
+                case ProjKind.Bolt:
                 case ProjKind.Fireball: return Pfx.Fire;
                 case ProjKind.IceShard:
                 case ProjKind.FrostArrow: return Pfx.Glow(D.C("a0e8ff", 0.7f));
@@ -393,6 +425,7 @@ namespace Pacto.Game
             ProjKind.Leaf => "fx_hoja",
             ProjKind.Shadow => "fx_orbe_sombra",
             ProjKind.Ember => "fx_orbe_fuego",
+            ProjKind.Bolt => "fx_virote",
             _ => "fx_bola_fuego",
         };
 
@@ -478,7 +511,7 @@ namespace Pacto.Game
         {
             var p = S(e.Pos);
             var sr = Gfx.Spr(Root, Art.Get(ProjSprite(e.Proj)), p.x, p.y - ChestH, 900, 1, "proyectil");
-            if (e.Proj != ProjKind.Leaf && e.Proj != ProjKind.Arrow) sr.sharedMaterial = Art.Additive;
+            if (e.Proj != ProjKind.Leaf && e.Proj != ProjKind.Arrow && e.Proj != ProjKind.Bolt) sr.sharedMaterial = Art.Additive;
             _proj[e.Amount] = (sr, p, p, e.Proj);
             if (e.Proj == ProjKind.Fireball) G.Sfx.Play(Snd.Fire, 0.7f);
             if (e.Proj == ProjKind.FrostArrow) G.Sfx.Play(Snd.Ice, 0.4f, 0.1f);
@@ -503,7 +536,8 @@ namespace Pacto.Game
                     G.Shake(0.25f, 3);
                     G.Flash(D.C("ffb060", 0.25f), 0.2f);
                     break;
-                case ProjKind.Ember: G.Fx.Burst(at, 6, Pfx.Fire); break;
+                case ProjKind.Ember:
+                case ProjKind.Bolt: G.Fx.Burst(at, 6, Pfx.Fire); break;
                 case ProjKind.IceShard:
                 case ProjKind.FrostArrow: G.Fx.Burst(at, 6, Pfx.Ice); break;
                 case ProjKind.Leaf: G.Fx.Burst(at, 4, Pfx.Leaves); break;
@@ -516,7 +550,7 @@ namespace Pacto.Game
         {
             var t = V(e.Target);
             if (t == null) return;
-            t.Flash = e.Big ? 0.12f : 0.07f;
+            t.Flash = Mathf.Max(t.Flash, e.Big ? 0.11f : 0.06f);
             var p = t.Chest;
             bool absorbed = e.Radius > 0 && e.Radius >= e.Amount - 0.5f;
             if (absorbed)
@@ -630,7 +664,8 @@ namespace Pacto.Game
             {
                 // avisos de hechizos que caen del cielo o se lanzan desde la base
                 if (e.Card == CardId.LluviaMeteoros) Run(Meteor(S(e.Pos), e.Duration));
-                else if (e.Card == CardId.Barril) Run(BarrelThrow(S(e.Pos2), S(e.Pos), e.Duration));
+                else if (e.Card == CardId.Barril || e.Card == CardId.BombaHielo) Run(BarrelThrow(S(e.Pos2), S(e.Pos), e.Duration, e.Card, e.Radius));
+                else if (e.Card == CardId.Tronco) Run(LogRoll(S(e.Pos), S(e.Pos2), e.Duration, e.Radius));
                 return;
             }
             var t = V(e.Target);
@@ -698,13 +733,15 @@ namespace Pacto.Game
         }
 
         /// <summary>El barril sale volando desde la base de quien lo lanza hasta el grupo más denso.</summary>
-        IEnumerator BarrelThrow(Vector2 from, Vector2 to, float time)
+        IEnumerator BarrelThrow(Vector2 from, Vector2 to, float time, CardId card, float radius)
         {
+            bool ice = card == CardId.BombaHielo;
             from.x = to.x + (from.x - to.x) * 0.2f;
             var warn = Gfx.Spr(Root, Art.Get("fx_circulo"), to.x, to.y, 60, 1, "aviso");
             warn.sharedMaterial = Art.Additive;
-            warn.transform.localScale = new Vector3(1.8f * 22 * 2 / 32f, 1.8f * 22 * 2 / 32f * 0.45f, 1);
-            var barrel = Gfx.Spr(Root, Art.Get("fx_barril"), from.x, from.y, 990, 1, "barril");
+            float ws = Mathf.Max(1.5f, radius) * 22 * 2 / 32f;
+            warn.transform.localScale = new Vector3(ws, ws * 0.45f, 1);
+            var barrel = Gfx.Spr(Root, Art.Get(ice ? "fx_bomba_hielo" : "fx_barril"), from.x, from.y, 990, 1, "barril");
             G.Sfx.Play(Snd.Whoosh, 0.8f);
             float e = 0;
             while (e < time && barrel != null)
@@ -714,17 +751,60 @@ namespace Pacto.Game
                 var p = Vector2.Lerp(from, to, k) + new Vector2(0, -Mathf.Sin(k * Mathf.PI) * 70);
                 barrel.transform.position = D.P(p);
                 barrel.transform.rotation = Quaternion.Euler(0, 0, Mathf.Round(e * 12) * 90);
-                warn.color = D.C("ff6020", (int)(e * 12) % 2 == 0 ? 0.7f : 0.25f);
-                if (Random.value < 0.5f) G.Fx.Emit(p + new Vector2(0, -6), new Vector2(Random.Range(-4, 4), -10), Pfx.Embers.At(985));
+                warn.color = D.C(ice ? "60c8ff" : "ff6020", (int)(e * 12) % 2 == 0 ? 0.7f : 0.25f);
+                if (Random.value < 0.5f) G.Fx.Emit(p + new Vector2(0, -6), new Vector2(Random.Range(-4, 4), -10), (ice ? Pfx.Snow : Pfx.Embers).At(985));
                 yield return null;
             }
             if (warn != null) Object.Destroy(warn.gameObject);
             if (barrel != null) Object.Destroy(barrel.gameObject);
         }
 
+        /// <summary>El tronco baja (o sube) rodando por todo el carril y arrolla a los enemigos.</summary>
+        IEnumerator LogRoll(Vector2 from, Vector2 to, float time, float half)
+        {
+            var log = Gfx.Spr(Root, Art.Get("fx_tronco0"), from.x, from.y, 600, 1, "tronco");
+            float w = half * 2 * 22;
+            log.transform.localScale = new Vector3(w / 48f, 1, 1);
+            G.Sfx.Play(Snd.Whoosh);
+            float e = 0, dust = 0, thump = 0;
+            while (e < time && log != null)
+            {
+                e += Time.deltaTime;
+                var p = Vector2.Lerp(from, to, e / time);
+                log.transform.position = D.P(p.x, p.y - 6);
+                log.sortingOrder = Order(p.y) + 2;
+                log.sprite = Art.Get((int)(e * 16) % 2 == 0 ? "fx_tronco0" : "fx_tronco1");
+                dust -= Time.deltaTime;
+                if (dust <= 0)
+                {
+                    dust = 0.04f;
+                    G.Fx.Emit(p + new Vector2(Random.Range(-w / 2, w / 2), 0), new Vector2(Random.Range(-6, 6), Random.Range(-8, 0)), Pfx.Dust);
+                    if (Random.value < 0.3f) G.Fx.Emit(p + new Vector2(Random.Range(-w / 2, w / 2), -4), new Vector2(Random.Range(-10, 10), -14), Pfx.Leaves);
+                }
+                thump -= Time.deltaTime;
+                if (thump <= 0) { thump = 0.18f; G.Sfx.Play(Snd.Stomp, 0.35f, 0.1f); G.Shake(0.08f, 1); }
+                yield return null;
+            }
+            if (log != null) Object.Destroy(log.gameObject);
+        }
+
         void OnImpact(BEvent e)
         {
             var at = S(e.Pos);
+            if (e.Card == CardId.BombaHielo)
+            {
+                G.Fx.Burst(at + new Vector2(0, -6), 30, Pfx.Ice.Faster(2.2f));
+                G.Fx.Burst(at, 20, Pfx.Snow.Faster(3));
+                G.Fx.Ring(at + new Vector2(0, -4), 20, 14, Pfx.Ice);
+                Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("90e0ff"), 10, e.Radius * 22 * 2.4f, 0.5f, 880, true, 0, 0.5f));
+                Run(Tw.Pulse(Root, Art.Glow, at + new Vector2(0, -8), D.C("e0f8ff"), 16, 90, 0.35f, 885));
+                G.Sfx.Play(Snd.Ice);
+                G.Sfx.Play(Snd.Explosion, 0.6f);
+                G.Shake(0.3f, 3);
+                G.Flash(D.C("c0f0ff", 0.45f), 0.3f);
+                G.HitStop(0.06f);
+                return;
+            }
             G.Fx.Burst(at + new Vector2(0, -6), 34, Pfx.Fire.Faster(2.5f));
             G.Fx.Burst(at, 12, Pfx.Smoke);
             G.Fx.Burst(at, 20, Pfx.Sparks);

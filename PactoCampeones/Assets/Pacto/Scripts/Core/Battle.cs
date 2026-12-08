@@ -8,7 +8,7 @@ namespace Pacto.Core
         Spawn, Attack, Projectile, Fury, ProjectileEnd, Hit, Heal, Cast, Spell, SpellImpact, Status, Death, Summon, Leap, Explode, Shield, End,
     }
 
-    public enum ProjKind { Arrow, Ember, IceShard, Leaf, Shadow, Fireball, FrostArrow }
+    public enum ProjKind { Arrow, Ember, IceShard, Leaf, Shadow, Fireball, FrostArrow, Bolt }
     public enum StatusFx { Stun, Freeze, Slow, Burn, Haste, Taunt, Curse, Blessing }
 
     /// <summary>Lo que pasa en la batalla, para que la presentación lo anime.</summary>
@@ -42,7 +42,7 @@ namespace Pacto.Core
         public int Facing = 1;
         public float DamageDealt, Healing;
         public int Kills;
-        public float Radius => Def.Role == Role.Tanque ? 0.55f : 0.42f;
+        public float Radius => Def.Role == Role.Tanque ? 0.55f : Card == CardId.Murcielagos ? 0.3f : 0.42f;
         public float HpRatio => MaxHp <= 0 ? 0 : Math.Max(0, Hp) / MaxHp;
         public bool Stunned => StunT > 0;
         public float S => Cards.StarMul[Stars];
@@ -72,7 +72,7 @@ namespace Pacto.Core
     {
         public Team Team;
         public Vec2 Pos;
-        public float At, Damage, Radius;
+        public float At, Damage, Radius, Freeze;
         public CardId Card;
     }
 
@@ -80,6 +80,15 @@ namespace Pacto.Core
     /// Combate automático en tiempo continuo. Se avanza con Step(dt) a paso fijo y deja una lista de eventos.
     /// Arena: x de -8 a 8 (el jugador empieza a la izquierda), y de -2.6 a 2.6 (profundidad).
     /// </summary>
+    sealed class Roller
+    {
+        public Team Team;
+        public Vec2 Pos;
+        public float Dir, Damage;
+        public int Stars;
+        public readonly HashSet<int> Hit = new HashSet<int>();
+    }
+
     public sealed class Battle
     {
         public const float Dt = 1f / 30f, MaxTime = 45f, FuryTime = 28f, HalfW = 8f, HalfH = 5.5f;
@@ -92,6 +101,7 @@ namespace Pacto.Core
         public readonly List<BEvent> Events = new List<BEvent>();
         public readonly List<SpellCast> Spells = new List<SpellCast>();
         readonly List<Impact> _impacts = new List<Impact>();
+        readonly List<Roller> _rollers = new List<Roller>();
         readonly Rng _rng;
         int _nextId, _nextProj;
         public float Time;
@@ -140,7 +150,7 @@ namespace Pacto.Core
                 var d = Cards.Get(s.Id);
                 if (d.IsSpell)
                 {
-                    float at = s.Id == CardId.LluviaMeteoros ? 4f : s.Id == CardId.Ventisca ? 3f : s.Id == CardId.Barril ? 2f : 0f;
+                    float at = s.Id == CardId.LluviaMeteoros ? 4f : s.Id == CardId.Ventisca || s.Id == CardId.Tronco ? 3f : s.Id == CardId.Barril ? 2f : s.Id == CardId.BombaHielo ? 2.5f : 0f;
                     Spells.Add(new SpellCast { Team = team, Card = s.Id, Stars = s.Stars, At = at });
                     continue;
                 }
@@ -160,7 +170,7 @@ namespace Pacto.Core
                 for (int k = 0; k < n; k++)
                 {
                     // las cartas de grupo reparten sus unidades alrededor del hueco
-                    float oy = n == 1 ? 0 : (k - (n - 1) / 2f) * 1.0f;
+                    float oy = n == 1 ? 0 : (k - (n - 1) / 2f) * (n >= 4 ? 0.8f : 1.0f);
                     float ox = n == 1 ? 0 : (k % 2 == 0 ? 0 : 0.5f) * (team == Team.Player ? -1 : 1);
                     var u = MakeUnit(team, row[i].Id, row[i].Stars, Clamp(new Vec2(x + ox, y + oy)), false);
                     ApplySynergies(u, lo);
@@ -200,6 +210,7 @@ namespace Pacto.Core
                 }
             }
             if (u.Card == CardId.Espectro) u.Lifesteal += 0.15f;
+            if (u.Card == CardId.Murcielagos) u.Lifesteal += 0.3f;
         }
 
         // ------------------------------------------------------------------ bucle
@@ -220,6 +231,9 @@ namespace Pacto.Core
                 _impacts.RemoveAt(i);
                 Emit(new BEvent { Kind = BEv.SpellImpact, Pos = im.Pos, Radius = im.Radius, Card = im.Card, Amount = (int)im.Damage });
                 AreaDamage(null, im.Team.Other(), im.Pos, im.Radius, im.Damage);
+                if (im.Freeze > 0)
+                    foreach (var e in Units.ToArray())
+                        if (e.Alive && e.Team != im.Team && Vec2.Dist(e.Pos, im.Pos) <= im.Radius + e.Radius) Stun(e, im.Freeze, true);
             }
 
             // la lista puede crecer (invocaciones) mientras se recorre
@@ -231,6 +245,7 @@ namespace Pacto.Core
             }
             Separate(dt);
             UpdateProjectiles(dt);
+            UpdateRollers(dt);
             CheckEnd();
         }
 
@@ -359,6 +374,7 @@ namespace Pacto.Core
                     CardId.ArqueraGlacial => ProjKind.Arrow,
                     CardId.BrujaEscarcha => ProjKind.IceShard,
                     CardId.Druida => ProjKind.Leaf,
+                    CardId.Ballesteros => ProjKind.Bolt,
                     _ => ProjKind.Shadow,
                 };
                 Shoot(u, t, kind, dmg, 0, 0, 0);
@@ -398,6 +414,7 @@ namespace Pacto.Core
                 {
                     Damage(src, t, p.Damage, p.Kind == ProjKind.FrostArrow);
                     if (p.SlowAmt > 0 && t.Alive) Slow(t, p.SlowAmt, p.SlowTime);
+                    if (p.Kind == ProjKind.Bolt && t.Alive && src != null) Burn(t, 2f, 9 * src.S);
                 }
             }
         }
@@ -467,6 +484,14 @@ namespace Pacto.Core
             t.SlowAmt = Math.Max(t.SlowAmt, amt);
             t.SlowT = Math.Max(t.SlowT, time);
             if (fresh) Emit(new BEvent { Kind = BEv.Status, Target = t.Id, Status = StatusFx.Slow, Duration = time, Pos = t.Pos });
+        }
+
+        void Burn(BUnit t, float time, float dps)
+        {
+            bool fresh = t.BurnT <= 0;
+            t.BurnT = Math.Max(t.BurnT, time);
+            t.BurnDps = Math.Max(t.BurnDps, dps);
+            if (fresh) { t.BurnTick = 0.5f; Emit(new BEvent { Kind = BEv.Status, Target = t.Id, Status = StatusFx.Burn, Duration = time, Pos = t.Pos }); }
         }
 
         void Stun(BUnit t, float time, bool freeze)
@@ -598,20 +623,35 @@ namespace Pacto.Core
                     }
                     break;
                 case CardId.Barril:
+                case CardId.BombaHielo:
                 {
                     var foes = new List<BUnit>(AliveOf(sc.Team.Other()));
                     if (foes.Count == 0) break;
-                    BUnit dense = foes[0];
-                    int bestN = -1;
-                    foreach (var f in foes)
+                    var dense = Densest(foes);
+                    float r = sc.Card == CardId.Barril ? 1.8f : 1.7f;
+                    _impacts.Add(new Impact { Team = sc.Team, Pos = dense.Pos, At = Time + 0.7f, Damage = d.Atk * s, Radius = r, Card = sc.Card,
+                        Freeze = sc.Card == CardId.BombaHielo ? 1.4f + 0.5f * sc.Stars : 0 });
+                    Emit(new BEvent { Kind = BEv.Status, Pos = dense.Pos, Pos2 = new Vec2(sc.Team == Team.Player ? -HalfW : HalfW, 0), Status = StatusFx.Burn,
+                        Duration = 0.7f, Card = sc.Card, Target = -1, Big = true, Radius = r });
+                    break;
+                }
+                case CardId.Tronco:
+                {
+                    var foes = new List<BUnit>(AliveOf(sc.Team.Other()));
+                    if (foes.Count == 0) break;
+                    // el carril (posición a lo ancho) donde más enemigos hay
+                    float lane = 0; int bestN = -1;
+                    for (float y = -HalfH + 1; y <= HalfH - 1; y += 0.5f)
                     {
                         int n = 0;
-                        foreach (var g in foes) if (Vec2.Dist(f.Pos, g.Pos) < 1.8f) n++;
-                        if (n > bestN) { bestN = n; dense = f; }
+                        foreach (var f in foes) if (Math.Abs(f.Pos.Y - y) <= RollerHalf) n++;
+                        if (n > bestN || (n == bestN && Math.Abs(y) < Math.Abs(lane))) { bestN = n; lane = y; }
                     }
-                    _impacts.Add(new Impact { Team = sc.Team, Pos = dense.Pos, At = Time + 0.7f, Damage = d.Atk * s, Radius = 1.8f, Card = sc.Card });
-                    Emit(new BEvent { Kind = BEv.Status, Pos = dense.Pos, Pos2 = new Vec2(sc.Team == Team.Player ? -HalfW : HalfW, 0), Status = StatusFx.Burn,
-                        Duration = 0.7f, Card = sc.Card, Target = -1, Big = true });
+                    float dir = sc.Team == Team.Player ? 1 : -1;
+                    var r = new Roller { Team = sc.Team, Pos = new Vec2(-dir * HalfW, lane), Dir = dir, Damage = d.Atk * s, Stars = sc.Stars };
+                    _rollers.Add(r);
+                    Emit(new BEvent { Kind = BEv.Status, Pos = r.Pos, Pos2 = new Vec2(dir * HalfW, lane), Status = StatusFx.Stun,
+                        Duration = 2 * HalfW / RollerSpeed, Card = sc.Card, Target = -1, Big = true, Radius = RollerHalf });
                     break;
                 }
                 case CardId.LluviaMeteoros:
@@ -619,14 +659,7 @@ namespace Pacto.Core
                     var foes = new List<BUnit>(AliveOf(sc.Team.Other()));
                     if (foes.Count == 0) break;
                     // el primero cae sobre el grupo más denso; los demás, sobre enemigos al azar
-                    BUnit dense = foes[0];
-                    int bestN = -1;
-                    foreach (var f in foes)
-                    {
-                        int n = 0;
-                        foreach (var g in foes) if (Vec2.Dist(f.Pos, g.Pos) < 1.8f) n++;
-                        if (n > bestN) { bestN = n; dense = f; }
-                    }
+                    var dense = Densest(foes);
                     for (int k = 0; k < 3; k++)
                     {
                         var target = k == 0 ? dense : _rng.Pick(foes);
@@ -636,6 +669,42 @@ namespace Pacto.Core
                     }
                     break;
                 }
+            }
+        }
+
+        static BUnit Densest(List<BUnit> foes)
+        {
+            BUnit dense = foes[0];
+            int bestN = -1;
+            foreach (var f in foes)
+            {
+                int n = 0;
+                foreach (var g in foes) if (Vec2.Dist(f.Pos, g.Pos) < 1.8f) n++;
+                if (n > bestN) { bestN = n; dense = f; }
+            }
+            return dense;
+        }
+
+        // ------------------------------------------------------------------ tronco rodante
+        public const float RollerSpeed = 7f, RollerHalf = 1.2f;
+
+        void UpdateRollers(float dt)
+        {
+            for (int i = _rollers.Count - 1; i >= 0; i--)
+            {
+                var r = _rollers[i];
+                r.Pos = new Vec2(r.Pos.X + r.Dir * RollerSpeed * dt, r.Pos.Y);
+                foreach (var e in Units.ToArray())
+                {
+                    if (!e.Alive || e.Team == r.Team || r.Hit.Contains(e.Id)) continue;
+                    if (Math.Abs(e.Pos.X - r.Pos.X) > 0.5f || Math.Abs(e.Pos.Y - r.Pos.Y) > RollerHalf + e.Radius) continue;
+                    r.Hit.Add(e.Id);
+                    Damage(null, e, r.Damage, true);
+                    if (!e.Alive) continue;
+                    e.Pos = Clamp(new Vec2(e.Pos.X + r.Dir * 1.2f, e.Pos.Y));
+                    Stun(e, 0.4f + 0.2f * r.Stars, false);
+                }
+                if (Math.Abs(r.Pos.X) > HalfW + 0.5f) _rollers.RemoveAt(i);
             }
         }
 
