@@ -38,6 +38,10 @@ namespace DraftShowdown.Game
         public Transform World { get; private set; }
         public Camera WorldCam { get; private set; }
         public Sfx Sfx { get; private set; }
+        public Particles Fx { get; private set; }
+        public Art.CursorKind CursorKind = Art.CursorKind.Pointer;
+        public float BaseTimeScale = 1f;
+        public bool Transitioning => _pending != null;
 
         // ajustes del menú
         public Difficulty Difficulty = Difficulty.Normal;
@@ -55,6 +59,16 @@ namespace DraftShowdown.Game
         bool _clickConsumed;
         Vector3 _camBase;
         float _shake;
+
+        // transición, cursor, destello y parón de impacto
+        GameScreen _pending;
+        float _trans = -1;
+        bool _covering;
+        SpriteRenderer[,] _wipe;
+        SpriteRenderer _cursor, _flash;
+        Color _flashColor;
+        float _flashTime, _flashLeft, _hitStop;
+        const int WipeCols = 20, WipeRows = 12;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -78,7 +92,8 @@ namespace DraftShowdown.Game
             }
             if (AutoPlay)
             {
-                Time.timeScale = 4f;
+                BaseTimeScale = 4f;
+                Time.timeScale = BaseTimeScale;
                 if (string.IsNullOrEmpty(AutoOut)) AutoOut = Path.Combine(Application.persistentDataPath, "autotest");
                 Directory.CreateDirectory(AutoOut);
                 Debug.Log("[DraftShowdown] Prueba automática. Capturas en " + AutoOut);
@@ -90,7 +105,9 @@ namespace DraftShowdown.Game
             Art.Load();
             SetupCameras();
             Sfx = new Sfx(gameObject);
-            Go(new TitleScreen());
+            Fx = new Particles(transform);
+            BuildOverlays();
+            Go(new TitleScreen(), false);
         }
 
         void SetupCameras()
@@ -121,22 +138,121 @@ namespace DraftShowdown.Game
             screenCam.depth = 100;
         }
 
-        public void Go(GameScreen s)
+        void BuildOverlays()
+        {
+            _wipe = new SpriteRenderer[WipeCols, WipeRows];
+            var g = Gfx.Group(transform, "Wipe");
+            for (int x = 0; x < WipeCols; x++)
+                for (int y = 0; y < WipeRows; y++)
+                {
+                    _wipe[x, y] = Gfx.Rect(g, x * 16, y * 16, 16, 16, V.C(12, 8, 22), 2000);
+                    _wipe[x, y].enabled = false;
+                }
+            _flash = Gfx.Rect(transform, 0, 0, V.W, V.H, Color.clear, 1900, "flash");
+            _cursor = Gfx.Sprite(transform, Art.CursorSprite(Art.CursorKind.Pointer), 0, 0, 3000, "cursor");
+        }
+
+        /// <summary>Cambia de pantalla. Con barrido, la pantalla nueva aparece tras cubrirse con cuadros.</summary>
+        public void Go(GameScreen s, bool wipe = true)
+        {
+            if (!wipe || _screen == null) { Swap(s); return; }
+            if (_pending != null) { _pending = s; return; }
+            _pending = s;
+            _covering = true;
+            _trans = 0;
+            Sfx.Play(Snd.Swoosh, 0.6f);
+        }
+
+        void Swap(GameScreen s)
         {
             _screen?.Exit();
             StopAllCoroutines();
+            Fx.Clear();
             _shake = 0;
+            _hitStop = 0;
+            _flashLeft = 0;
+            Time.timeScale = BaseTimeScale;
             _screen = s;
             s.Attach(this, s.GetType().Name);
             s.Enter();
         }
 
+        void UpdateWipe(float dt)
+        {
+            if (_trans < 0) return;
+            _trans += dt / 0.32f;
+            float p = _covering ? _trans : 1 - _trans;
+            for (int x = 0; x < WipeCols; x++)
+                for (int y = 0; y < WipeRows; y++)
+                {
+                    float delay = (x + y) / (float)(WipeCols + WipeRows) * 0.6f;
+                    float local = Mathf.Clamp01((p - delay) / 0.4f);
+                    int size = Mathf.RoundToInt(local * 8) * 2;
+                    var sr = _wipe[x, y];
+                    sr.enabled = size > 0;
+                    if (size > 0) Gfx.SetRect(sr, x * 16 + 8 - size / 2, y * 16 + 8 - size / 2, size, size);
+                }
+            if (_trans < 1) return;
+            if (_covering)
+            {
+                var next = _pending;
+                _pending = null;
+                Swap(next);
+                _covering = false;
+                _trans = 0;
+            }
+            else
+            {
+                _trans = -1;
+                foreach (var sr in _wipe) sr.enabled = false;
+            }
+        }
+
+        /// <summary>Destello de pantalla completa que se apaga solo.</summary>
+        public void Flash(Color c, float time = 0.2f)
+        {
+            _flashColor = c;
+            _flashTime = _flashLeft = time;
+        }
+
+        /// <summary>Congela la acción un instante para que el golpe pese (tiempo real).</summary>
+        public void HitStop(float seconds) => _hitStop = Mathf.Max(_hitStop, seconds);
+
         void Update()
         {
             ComputeRect();
             _clickConsumed = false;
+            CursorKind = Art.CursorKind.Pointer;
             if (InputX.Down(K.F2)) Sfx.ToggleMute();
-            _screen?.Tick(Time.deltaTime);
+
+            float udt = Time.unscaledDeltaTime;
+            if (_hitStop > 0)
+            {
+                _hitStop -= udt;
+                Time.timeScale = _hitStop > 0 ? BaseTimeScale * 0.04f : BaseTimeScale;
+            }
+
+            if (!_covering) _screen?.Tick(Time.deltaTime);
+            Fx.Update(Time.deltaTime);
+            UpdateWipe(udt);
+
+            if (_flashLeft > 0)
+            {
+                _flashLeft -= udt;
+                var c = _flashColor;
+                c.a *= Mathf.Clamp01(_flashLeft / _flashTime);
+                // por pasos, para que parezca de 8 bits
+                c.a = Mathf.Round(c.a * 4) / 4f;
+                _flash.color = c;
+            }
+            else _flash.color = Color.clear;
+
+            var m = Mouse;
+            bool inside = m.x >= 0 && m.y >= 0 && m.x < V.W && m.y < V.H;
+            _cursor.enabled = inside && !AutoPlay && Application.isFocused;
+            Cursor.visible = !_cursor.enabled;
+            _cursor.sprite = Art.CursorSprite(CursorKind);
+            _cursor.transform.position = V.Point(Mathf.Round(m.x), Mathf.Round(m.y));
 
             if (_shake > 0)
             {

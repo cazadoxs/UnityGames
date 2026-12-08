@@ -7,7 +7,8 @@ namespace DraftShowdown.Game
     public enum Snd
     {
         Click, Hover, Select, Cancel, Error, Step, Hit, BigHit, Death, Heal, Shield, Fire, Ice,
-        Whoosh, Ban, Pick, Turn, Victory, Defeat, Buff, Stomp
+        Whoosh, Ban, Pick, Turn, Victory, Defeat, Buff, Stomp,
+        Boom, Sparkle, Slam, Swoosh, Charge, Coin
     }
 
     /// <summary>Todos los sonidos y la música se sintetizan al arrancar: no hay archivos de audio.</summary>
@@ -161,6 +162,16 @@ namespace DraftShowdown.Game
                 for (int i = 0; i < arp.Length; i++) Tone(b, i * 0.05f, 0.15f, Midi(arp[i]), Midi(arp[i]), Wave.Pulse25, 0.35f);
             });
             _clips[Snd.Stomp] = Clip("stomp", 0.5f, b => { Tone(b, 0, 0.45f, 120, 30, Wave.Sine, 0.9f); Tone(b, 0, 0.3f, 600, 80, Wave.Noise, 0.5f); });
+
+            _clips[Snd.Boom] = Clip("boom", 0.8f, b => { Tone(b, 0, 0.75f, 90, 25, Wave.Sine, 1f); Tone(b, 0, 0.6f, 1200, 60, Wave.Noise, 0.8f); });
+            _clips[Snd.Sparkle] = Clip("sparkle", 0.5f, b =>
+            {
+                for (int i = 0; i < 6; i++) Tone(b, i * 0.06f, 0.12f, Midi(88 + (i % 3) * 4), Midi(88 + (i % 3) * 4), Wave.Sine, 0.3f);
+            });
+            _clips[Snd.Slam] = Clip("slam", 0.6f, b => { Tone(b, 0, 0.5f, 70, 30, Wave.Square, 0.7f); Tone(b, 0, 0.35f, 3000, 200, Wave.Noise, 0.7f); });
+            _clips[Snd.Swoosh] = Clip("swoosh", 0.3f, b => Tone(b, 0, 0.3f, 2500, 300, Wave.Noise, 0.35f, 0.1f));
+            _clips[Snd.Charge] = Clip("charge", 0.45f, b => { Tone(b, 0, 0.4f, 200, 900, Wave.Saw, 0.3f, 0.05f); Tone(b, 0, 0.4f, 800, 4000, Wave.Noise, 0.3f, 0.1f); });
+            _clips[Snd.Coin] = Clip("coin", 0.25f, b => { Tone(b, 0, 0.06f, Midi(83), Midi(83), Wave.Square, 0.3f); Tone(b, 0.06f, 0.18f, Midi(88), Midi(88), Wave.Square, 0.3f); });
 
             _songs["menu"] = Song("menu", 96, new[] { 57, 53, 48, 55 }, false);
             _songs["battle"] = Song("battle", 132, new[] { 57, 53, 55, 52 }, true);

@@ -41,7 +41,9 @@ namespace DraftShowdown.Game
     /// <summary>Carga los atlas generados por Tools/PixelArt y corta los sprites en tiempo de ejecución.</summary>
     public static class Art
     {
-        static Texture2D _heroes, _tiles, _fx, _icons, _ui, _font;
+        static Texture2D _heroes, _tiles, _fx, _icons, _ui, _font, _heroesX, _fx32, _glow, _ui2;
+        public static Sprite BgSky, BgFar, BgNear, BgFront, Vignette, Cloud, GlowSmall, GlowBig, Stamp, SlotGlow, OldPanel;
+        public static Sprite BtnNormal, BtnHover, BtnDown, BtnOff;
         static readonly Dictionary<long, Sprite> Cache = new Dictionary<long, Sprite>();
         static bool _loaded;
 
@@ -58,7 +60,7 @@ namespace DraftShowdown.Game
             _ui = Tex("ui");
             _font = Tex("font");
             var b4 = new Vector4(4, 4, 4, 4);
-            Panel = Cut(_ui, 0, 0, 12, 12, Vector2.zero, b4);
+            OldPanel = Cut(_ui, 0, 0, 12, 12, Vector2.zero, b4);
             Button = Cut(_ui, 16, 0, 12, 12, Vector2.zero, b4);
             ButtonHover = Cut(_ui, 32, 0, 12, 12, Vector2.zero, b4);
             ButtonOff = Cut(_ui, 48, 0, 12, 12, Vector2.zero, b4);
@@ -67,6 +69,29 @@ namespace DraftShowdown.Game
             Pixel = Cut(_ui, 96, 0, 1, 1, Vector2.zero, Vector4.zero);
             Emblem = Cut(_ui, 0, 16, 32, 32, Vector2.zero, Vector4.zero);
             Portrait = Cut(_ui, 32, 16, 20, 20, Vector2.zero, new Vector4(3, 3, 3, 3));
+
+            // segunda tanda (generar_efectos.py)
+            _heroesX = Tex("heroes_extra");
+            _fx32 = Tex("fx32");
+            _glow = Tex("glow");
+            _ui2 = Tex("ui2");
+            var b6 = new Vector4(6, 6, 6, 6);
+            var b5 = new Vector4(5, 5, 5, 5);
+            Panel = Cut(_ui2, 0, 0, 16, 16, Vector2.zero, b6);
+            BtnNormal = Cut(_ui2, 16, 0, 16, 16, Vector2.zero, b5);
+            BtnHover = Cut(_ui2, 32, 0, 16, 16, Vector2.zero, b5);
+            BtnDown = Cut(_ui2, 48, 0, 16, 16, Vector2.zero, b5);
+            BtnOff = Cut(_ui2, 64, 0, 16, 16, Vector2.zero, b5);
+            Stamp = Cut(_ui2, 80, 16, 32, 32, new Vector2(0.5f, 0.5f), Vector4.zero);
+            SlotGlow = Cut(_ui2, 112, 16, 24, 24, Vector2.zero, Vector4.zero);
+            GlowSmall = Cut(_glow, 0, 0, 16, 16, new Vector2(0.5f, 0.5f), Vector4.zero);
+            GlowBig = Cut(_glow, 16, 0, 32, 32, new Vector2(0.5f, 0.5f), Vector4.zero);
+            BgSky = Whole("bg_sky");
+            BgFar = Whole("bg_far");
+            BgNear = Whole("bg_near");
+            BgFront = Whole("bg_front");
+            Vignette = Whole("vignette");
+            Cloud = Whole("cloud");
         }
 
         static Texture2D Tex(string name)
@@ -80,6 +105,12 @@ namespace DraftShowdown.Game
             t.filterMode = FilterMode.Point;
             t.wrapMode = TextureWrapMode.Clamp;
             return t;
+        }
+
+        static Sprite Whole(string name)
+        {
+            var t = Tex(name);
+            return Cut(t, 0, 0, t.width, t.height, Vector2.zero, Vector4.zero);
         }
 
         /// <summary>Corta un sprite usando coordenadas de arriba a la izquierda (como en el script de Python).</summary>
@@ -109,6 +140,32 @@ namespace DraftShowdown.Game
             int col = team == Team.Blue ? 0 : 2;
             return Cached(2000 + (int)id * 10 + col, () => Cut(_heroes, col * 16, (int)id * 16, 16, 16, Vector2.zero, Vector4.zero));
         }
+
+        public enum Pose { Outline = 0, Attack = 1, Hurt = 3, Step = 5 }
+
+        /// <summary>Poses extra con el pivote en los pies (contorno blanco, ataque, golpeado, paso).</summary>
+        public static Sprite HeroPose(HeroId id, Pose pose, Team team)
+        {
+            int col = pose == Pose.Outline ? 0 : (int)pose + (team == Team.Red ? 1 : 0);
+            return Cached(8000 + (int)id * 10 + col, () => Cut(_heroesX, col * 16, (int)id * 16, 16, 16, new Vector2(0.5f, 0), Vector4.zero));
+        }
+
+        /// <summary>Efectos grandes de 32x32: 0 explosión, 1 onda, 2 columna de luz, 3 círculo mágico, 4 hielo,
+        /// 5 humo, 6 torbellino, 7 tajo grande, 8 humo sombrío, 9 destellos. 6 fotogramas por fila.</summary>
+        public static Sprite Fx32(int row, int frame) =>
+            Cached(9000 + row * 10 + frame, () => Cut(_fx32, frame * 32, row * 32, 32, 32, new Vector2(0.5f, 0.5f), Vector4.zero));
+
+        public enum CursorKind { Pointer, Attack, Move, Ability, Forbid }
+
+        public static Sprite CursorSprite(CursorKind k) =>
+            Cached(10000 + (int)k, () => Cut(_ui2, 80 + (int)k * 12, 0, 12, 12, new Vector2(0, 1), Vector4.zero));
+
+        public static Sprite MenuArrow(int frame) => Cached(10100 + frame, () => Cut(_ui2, 144 + (frame & 1) * 8, 0, 8, 8, Vector2.zero, Vector4.zero));
+
+        public static Sprite Torch(int frame) => Cached(10200 + frame, () => Cut(_ui2, (frame % 3) * 8, 16, 8, 16, new Vector2(0.5f, 0), Vector4.zero));
+
+        public static Sprite Banner(Team t, int frame) =>
+            Cached(10300 + (int)t * 2 + (frame & 1), () => Cut(_ui2, 32 + (frame & 1) * 24 + (int)t * 12, 16, 12, 24, Vector2.zero, Vector4.zero));
 
         public static Sprite HeroFlash(HeroId id) =>
             Cached(3000 + (int)id, () => Cut(_heroes, 64, (int)id * 16, 16, 16, new Vector2(0.5f, 0), Vector4.zero));

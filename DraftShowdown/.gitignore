@@ -11,3 +11,4 @@
 *.pdb.meta
 !Tools/**/*.csproj
 [Bb]in/
+__pycache__/

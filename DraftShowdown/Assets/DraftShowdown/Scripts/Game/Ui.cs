@@ -4,25 +4,35 @@ using UnityEngine;
 
 namespace DraftShowdown.Game
 {
-    /// <summary>Botón 9-slice con texto pixel. Se actualiza a mano desde la pantalla que lo tiene.</summary>
+    /// <summary>
+    /// Botón 9-slice ornamentado con texto pixel: brillo que lo recorre al pasar el ratón,
+    /// hundido al pulsar y flecha de menú opcional. Se actualiza a mano desde su pantalla.
+    /// </summary>
     public sealed class UiButton
     {
         public Rect R;
         public bool Enabled = true;
         public bool Visible = true;
+        public bool ShowArrow;
+        public bool Glow;   // late en dorado para llamar la atención (p. ej. habilidad lista)
         public bool Hover { get; private set; }
-        readonly SpriteRenderer _bg;
+        readonly SpriteRenderer _bg, _glint, _arrow;
         readonly PixelText _label;
         readonly Action _onClick;
         readonly Transform _root;
+        float _glintT = 1, _down, _t;
 
         public UiButton(Transform parent, Rect r, string text, Action onClick, int order = 140)
         {
             R = r;
             _onClick = onClick;
             _root = Gfx.Group(parent, "button");
-            _bg = Gfx.Nine(_root, Art.Button, r.x, r.y, r.width, r.height, order);
-            _label = new PixelText(_root, r.x + r.width / 2f, r.y + Mathf.Floor((r.height - 8) / 2f), text, V.Ink, Align.Center, order + 2, 1, false);
+            _bg = Gfx.Nine(_root, Art.BtnNormal, r.x, r.y, r.width, r.height, order);
+            _glint = Gfx.Rect(_root, r.x, r.y + 2, 2, r.height - 4, new Color(1, 1, 1, 0.7f), order + 1);
+            _glint.enabled = false;
+            _arrow = Gfx.Sprite(_root, Art.MenuArrow(0), r.x - 11, r.y + Mathf.Floor((r.height - 8) / 2f), order + 2, "arrow");
+            _arrow.enabled = false;
+            _label = new PixelText(_root, r.x + r.width / 2f, r.y + Mathf.Floor((r.height - 8) / 2f), text, V.White, Align.Center, order + 3);
         }
 
         public void SetText(string t) => _label.Set(t);
@@ -32,27 +42,58 @@ namespace DraftShowdown.Game
         {
             _root.gameObject.SetActive(Visible);
             if (!Visible) { Hover = false; return false; }
+            float dt = Time.unscaledDeltaTime;
+            _t += dt;
             bool was = Hover;
-            Hover = Enabled && R.Contains(g.Mouse);
-            if (Hover && !was) g.Sfx.Play(Snd.Hover);
-            _bg.sprite = !Enabled ? Art.ButtonOff : Hover ? Art.ButtonHover : Art.Button;
-            _label.SetColor(Enabled ? V.Ink : V.Grey);
+            Hover = Enabled && R.Contains(g.Mouse) && !g.Transitioning;
+            if (Hover && !was) { g.Sfx.Play(Snd.Hover); _glintT = 0; }
+            if (_down > 0) _down -= dt;
+
+            bool lit = Hover || (Glow && Enabled && ((int)(_t * 3)) % 2 == 0);
+            _bg.sprite = !Enabled ? Art.BtnOff : _down > 0 ? Art.BtnDown : lit ? Art.BtnHover : Art.BtnNormal;
+            _label.SetColor(!Enabled ? V.Grey : lit ? V.Ink : V.White);
+            _label.SetShadow(Enabled && !lit);
+            float ly = R.y + Mathf.Floor((R.height - 8) / 2f) + (_down > 0 ? 1 : 0);
+            _label.SetPos(R.x + R.width / 2f, ly);
+
+            // brillo que cruza el botón
+            if (_glintT < 1)
+            {
+                _glintT += dt / 0.25f;
+                _glint.enabled = _glintT < 1;
+                Gfx.SetRect(_glint, Mathf.Round(R.x + 2 + (R.width - 6) * _glintT), R.y + 2, 2, R.height - 4);
+            }
+            else _glint.enabled = false;
+
+            _arrow.enabled = ShowArrow && Hover;
+            if (_arrow.enabled)
+            {
+                _arrow.sprite = Art.MenuArrow(((int)(_t * 4)) % 2);
+                Gfx.Place(_arrow.transform, R.x - 11 + (((int)(_t * 4)) % 2), R.y + Mathf.Floor((R.height - 8) / 2f), 8);
+            }
+
             if (Hover && g.Click)
             {
                 g.ConsumeClick();
-                g.Sfx.Play(Snd.Click);
-                _onClick?.Invoke();
+                Fire(g);
                 return true;
             }
             if (!Enabled && R.Contains(g.Mouse) && g.Click) { g.ConsumeClick(); g.Sfx.Play(Snd.Error); }
             return false;
         }
 
+        void Fire(GameRoot g)
+        {
+            g.Sfx.Play(Snd.Click);
+            _down = 0.12f;
+            g.Fx.Burst(new Vector2(R.center.x, R.center.y), 8, PS.Sparks.With(V.Gold, new Color(1, 0.6f, 0.2f, 0)).Faster(0.6f));
+            _onClick?.Invoke();
+        }
+
         public void Press()
         {
             if (!Visible || !Enabled) return;
-            GameRoot.Instance.Sfx.Play(Snd.Click);
-            _onClick?.Invoke();
+            Fire(GameRoot.Instance);
         }
     }
 

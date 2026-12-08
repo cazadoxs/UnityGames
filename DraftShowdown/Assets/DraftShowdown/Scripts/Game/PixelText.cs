@@ -16,7 +16,8 @@ namespace DraftShowdown.Game
         float _x, _y;
         readonly Align _align;
         readonly int _order, _scale;
-        readonly bool _shadow;
+        bool _shadow;
+        System.Func<int, Color> _colorFn;
         static Dictionary<char, int> _index;
 
         public const int LineHeight = 9;
@@ -71,6 +72,7 @@ namespace DraftShowdown.Game
         public void SetColor(Color c)
         {
             _color = c;
+            _colorFn = null;
             foreach (var g in _glyphs) g.color = c;
         }
 
@@ -81,6 +83,23 @@ namespace DraftShowdown.Game
         }
 
         public void SetActive(bool on) => Root.gameObject.SetActive(on);
+
+        public void SetShadow(bool on)
+        {
+            if (_shadow == on) return;
+            _shadow = on;
+            if (!on) foreach (var s in _shadows) s.gameObject.SetActive(false);
+            else Layout();
+        }
+
+        /// <summary>Color por letra (brillos que recorren un título, arcoíris...). null vuelve al color único.</summary>
+        public void SetGlyphColors(System.Func<int, Color> fn)
+        {
+            _colorFn = fn;
+            int n = 0;
+            foreach (var g in _glyphs)
+                if (g.gameObject.activeSelf) g.color = fn != null ? fn(n++) : _color;
+        }
 
         SpriteRenderer Make(List<SpriteRenderer> list, int i, int order)
         {
@@ -113,7 +132,7 @@ namespace DraftShowdown.Game
                         var g = Make(_glyphs, n, _order);
                         g.gameObject.SetActive(true);
                         g.sprite = Art.Glyph(idx);
-                        g.color = _color;
+                        g.color = _colorFn != null ? _colorFn(n) : _color;
                         g.transform.localScale = new Vector3(_scale, _scale, 1);
                         g.transform.position = V.World(cx, cy, FontData.GlyphH * _scale);
                         if (_shadow)

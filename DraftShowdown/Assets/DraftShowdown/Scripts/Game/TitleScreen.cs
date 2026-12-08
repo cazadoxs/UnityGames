@@ -8,52 +8,50 @@ namespace DraftShowdown.Game
     {
         readonly List<UiButton> _buttons = new List<UiButton>();
         UiButton _diff, _format;
-        readonly List<(SpriteRenderer sr, HeroId id, Team team, float phase)> _parade = new List<(SpriteRenderer, HeroId, Team, float)>();
-        readonly List<SpriteRenderer> _stars = new List<SpriteRenderer>();
+        readonly List<(SpriteRenderer sr, HeroId id, Team team)> _parade = new List<(SpriteRenderer, HeroId, Team)>();
+        SpriteRenderer _halo, _emblem;
+        readonly SpriteRenderer[] _banners = new SpriteRenderer[2];
+        Scenery _bg;
         float _t;
-        PixelText _title;
+        PixelText _title, _subtitle;
+        bool _landed;
 
         public override void Enter()
         {
             G.Sfx.Music("menu");
-            // cielo nocturno con estrellas
-            Gfx.Rect(Root, 0, 0, V.W, V.H, V.C(30, 26, 48), 0);
-            Gfx.Rect(Root, 0, 120, V.W, 60, V.C(38, 32, 60), 1);
-            var rng = new Rng(3);
-            for (int i = 0; i < 40; i++)
-                _stars.Add(Gfx.Rect(Root, rng.Range(0, V.W), rng.Range(0, 150), 1, 1, V.White, 2));
-            // suelo
-            for (int x = 0; x < V.W; x += 16)
-                Gfx.Sprite(Root, Art.Tile(x / 16 % 3 == 0 ? 1 : 0), x, 164, 3);
+            _bg = new Scenery(Root);
 
-            Gfx.Sprite(Root, Art.Emblem, V.W / 2f - 16, 4, 5, "emblem");
-            _title = new PixelText(Root, V.W / 2f, 38, "DRAFT SHOWDOWN", V.Gold, Align.Center, 20, 2);
-            new PixelText(Root, V.W / 2f, 57, "Elige. Bloquea. Lucha.", V.White, Align.Center, 20);
+            _halo = Gfx.Sprite(Root, Art.GlowBig, 0, 0, 6, "halo", 3);
+            _halo.transform.position = V.Point(V.W / 2f, 20);
+            _emblem = Gfx.Sprite(Root, Art.Emblem, V.W / 2f - 16, 4, 8, "emblem");
+            _title = new PixelText(Root, V.W / 2f, -30, "DRAFT SHOWDOWN", V.Gold, Align.Center, 20, 2);
+            _subtitle = new PixelText(Root, V.W / 2f, 57, "Elige. Bloquea. Lucha.", V.White, Align.Center, 20);
+            _subtitle.SetActive(false);
+
+            _banners[0] = Gfx.Sprite(Root, Art.Banner(Team.Blue, 0), 22, 6, 8, "banner", 2);
+            _banners[1] = Gfx.Sprite(Root, Art.Banner(Team.Red, 0), V.W - 46, 6, 8, "banner", 2);
 
             float bx = V.W / 2f - 60, by = 70;
-            _buttons.Add(new UiButton(Root, new Rect(bx, by, 120, 14), "Jugar", StartMatch));
-            _diff = new UiButton(Root, new Rect(bx, by + 17, 120, 14), "", () => { G.Difficulty = (Difficulty)(((int)G.Difficulty + 1) % 3); Labels(); });
-            _format = new UiButton(Root, new Rect(bx, by + 34, 120, 14), "", () => { G.BestOf = G.BestOf == 1 ? 3 : 1; Labels(); });
-            _buttons.Add(_diff);
-            _buttons.Add(_format);
-            _buttons.Add(new UiButton(Root, new Rect(bx, by + 51, 120, 14), "Cómo jugar", () => G.Go(new HelpScreen())));
-            _buttons.Add(new UiButton(Root, new Rect(bx, by + 68, 120, 14), "Salir", () => G.Quit()));
+            var play = new UiButton(Root, new Rect(bx, by, 120, 15), "Jugar", StartMatch);
+            _diff = new UiButton(Root, new Rect(bx, by + 17, 120, 15), "", () => { G.Difficulty = (Difficulty)(((int)G.Difficulty + 1) % 3); Labels(); });
+            _format = new UiButton(Root, new Rect(bx, by + 34, 120, 15), "", () => { G.BestOf = G.BestOf == 1 ? 3 : 1; Labels(); });
+            var help = new UiButton(Root, new Rect(bx, by + 51, 120, 15), "Cómo jugar", () => G.Go(new HelpScreen()));
+            var quit = new UiButton(Root, new Rect(bx, by + 68, 120, 15), "Salir", () => G.Quit());
+            _buttons.AddRange(new[] { play, _diff, _format, help, quit });
+            foreach (var b in _buttons) b.ShowArrow = true;
             Labels();
 
-            // desfile de héroes sobre la hierba
-            int i2 = 0;
+            // desfile: los diez héroes marchando por la colina
+            int i = 0;
             foreach (var h in Heroes.All)
             {
-                var team = i2 < 5 ? Team.Blue : Team.Red;
-                float x = i2 < 5 ? 14 + i2 * 18 : V.W - 14 - (9 - i2) * 18;
+                var team = i % 2 == 0 ? Team.Blue : Team.Red;
                 var sr = Gfx.Sprite(Root, Art.Hero(h.Id, team, 0), 0, 0, 10, h.Name);
-                sr.transform.position = V.Point(x, 164);
-                sr.flipX = team == Team.Red;
-                _parade.Add((sr, h.Id, team, i2 * 0.37f));
-                i2++;
+                _parade.Add((sr, h.Id, team));
+                i++;
             }
-            new PixelText(Root, V.W - 3, 171, "F2: silenciar", V.Grey, Align.Right, 20);
-            new PixelText(Root, 3, 171, "v0.1", V.Grey, Align.Left, 20);
+            new PixelText(Root, V.W - 3, 171, "F2: sonido", V.Grey, Align.Right, 20);
+            new PixelText(Root, 3, 171, "v0.2", V.Grey, Align.Left, 20);
         }
 
         void Labels()
@@ -70,26 +68,63 @@ namespace DraftShowdown.Game
             G.Go(new DraftScreen(new Match(G.BestOf, G.Difficulty, seed)));
         }
 
+        static float Bounce(float k)
+        {
+            if (k < 1 / 2.75f) return 7.5625f * k * k;
+            if (k < 2 / 2.75f) { k -= 1.5f / 2.75f; return 7.5625f * k * k + 0.75f; }
+            if (k < 2.5f / 2.75f) { k -= 2.25f / 2.75f; return 7.5625f * k * k + 0.9375f; }
+            k -= 2.625f / 2.75f; return 7.5625f * k * k + 0.984375f;
+        }
+
         public override void Tick(float dt)
         {
             _t += dt;
+            _bg.Tick(dt);
             foreach (var b in _buttons.ToArray()) if (b.Tick(G)) return;
             if (InputX.Down(K.Enter) || InputX.Down(K.Space)) { _buttons[0].Press(); return; }
             if (InputX.Down(K.F1)) { G.Go(new HelpScreen()); return; }
 
-            foreach (var (sr, id, team, phase) in _parade)
-                sr.sprite = Art.Hero(id, team, (int)((_t + phase) * 2f) % 2);
-            for (int i = 0; i < _stars.Count; i++)
-                _stars[i].color = ((int)(_t * 2 + i * 0.7f) % 5 == 0) ? V.Grey : V.White;
-            _title.SetColor(((int)(_t * 3)) % 8 == 0 ? V.White : V.Gold);
+            // el título cae rebotando y luego le pasa un brillo de vez en cuando
+            float k = Mathf.Clamp01(_t / 0.8f);
+            _title.SetPos(V.W / 2f, Mathf.Round(Mathf.Lerp(-30, 38, Bounce(k))));
+            if (k >= 1 && !_landed)
+            {
+                _landed = true;
+                G.Sfx.Play(Snd.Slam, 0.7f);
+                G.Shake(0.15f);
+                G.Fx.Burst(new Vector2(V.W / 2f, 54), 40, PS.Sparks.With(V.Gold, new Color(1, 0.4f, 0.1f, 0)));
+                _subtitle.SetActive(true);
+            }
+            float sweep = (_t % 3.5f) * 14f - 4f;
+            _title.SetGlyphColors(i =>
+            {
+                float d = Mathf.Abs(i - sweep);
+                return d < 0.6f ? Color.white : d < 1.6f ? new Color(1f, 0.93f, 0.6f) : V.Gold;
+            });
+            _halo.color = new Color(1f, 0.8f, 0.4f, 0.25f + 0.1f * Mathf.Sin(_t * 2.5f));
+            if (Random.value < dt * 3) G.Fx.Burst(new Vector2(V.W / 2f + Random.Range(-14, 14), Random.Range(8, 34)), 1, PS.Magic(V.Gold));
 
-            if (G.AutoPlay && _t > 0.5f) { G.Capture("titulo"); _buttons[0].Press(); }
+            for (int b = 0; b < 2; b++) _banners[b].sprite = Art.Banner((Team)b, ((int)(_t * 2.5f + b)) % 2);
+
+            // desfile
+            for (int i = 0; i < _parade.Count; i++)
+            {
+                var (sr, id, team) = _parade[i];
+                float x = (_t * 14f + i * 26f) % (V.W + 40) - 20;
+                bool step = ((int)(_t * 6 + i)) % 2 == 0;
+                sr.sprite = step ? Art.HeroPose(id, Art.Pose.Step, team) : Art.Hero(id, team, 0);
+                sr.transform.position = V.Point(Mathf.Round(x), 176 - (step ? 1 : 0));
+                if (Random.value < dt * 2) G.Fx.Burst(new Vector2(x - 4, 175), 2, PS.Dust);
+            }
+
+            if (G.AutoPlay && _t > 1f) { G.Capture("titulo"); _buttons[0].Press(); _t = float.MinValue; }
         }
     }
 
     public sealed class HelpScreen : GameScreen
     {
         UiButton _back;
+        Scenery _bg;
 
         static readonly string[] Lines =
         {
@@ -110,16 +145,17 @@ namespace DraftShowdown.Game
 
         public override void Enter()
         {
-            Gfx.Rect(Root, 0, 0, V.W, V.H, V.C(30, 26, 48), 0);
-            Gfx.Nine(Root, Art.Panel, 8, 6, V.W - 16, V.H - 12, 5);
-            new PixelText(Root, V.W / 2f, 12, "CÓMO JUGAR", V.Gold, Align.Center, 20);
+            _bg = new Scenery(Root, 0.55f);
+            Gfx.Nine(Root, Art.Panel, 8, 4, V.W - 16, V.H - 8, 10);
+            new PixelText(Root, V.W / 2f, 11, "CÓMO JUGAR", V.Gold, Align.Center, 20);
             for (int i = 0; i < Lines.Length; i++)
-                new PixelText(Root, 18, 26 + i * 10, Lines[i], i == 0 || i == 3 || i == 7 || i == 9 ? V.White : V.Grey, Align.Left, 20);
-            _back = new UiButton(Root, new Rect(V.W / 2f - 40, V.H - 22, 80, 13), "Volver", () => G.Go(new TitleScreen()));
+                new PixelText(Root, 18, 24 + i * 10, Lines[i], i == 0 || i == 3 || i == 7 || i == 9 ? V.White : V.Grey, Align.Left, 20);
+            _back = new UiButton(Root, new Rect(V.W / 2f - 40, V.H - 24, 80, 15), "Volver", () => G.Go(new TitleScreen()));
         }
 
         public override void Tick(float dt)
         {
+            _bg.Tick(dt);
             if (_back.Tick(G)) return;
             if (InputX.Down(K.Esc) || InputX.Down(K.Enter) || InputX.Down(K.Backspace)) _back.Press();
         }

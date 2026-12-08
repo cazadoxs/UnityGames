@@ -16,7 +16,8 @@ namespace DraftShowdown.Game
         {
             public HeroId Id;
             public Rect R;
-            public SpriteRenderer Bg, Hero, Shade, Ban, Strip, Role;
+            public SpriteRenderer Bg, Hero, Shade, Ban, Strip, Role, Glow, Stamp;
+            public float Lift;
         }
 
         readonly List<Card> _cards = new List<Card>();
@@ -29,17 +30,24 @@ namespace DraftShowdown.Game
         readonly SpriteRenderer[] _statIcons = new SpriteRenderer[5];
         SpriteRenderer _abIcon, _passIcon, _portrait;
         UiButton _confirm;
-        HeroId? _hover, _selected, _aiHover;
+        HeroId? _hover, _selected, _aiHover, _flying;
         bool _busy;
         float _t;
+        Scenery _bg;
+        readonly SpriteRenderer[] _outline = new SpriteRenderer[4];
+        readonly SpriteRenderer[] _flags = new SpriteRenderer[2];
+        readonly Vector2[][] _pickPos = { new Vector2[3], new Vector2[3] };
+        readonly Vector2[] _banPos = new Vector2[2];
 
         public DraftScreen(Match m) { _m = m; }
 
         public override void Enter()
         {
             G.Sfx.Music("menu");
-            Gfx.Rect(Root, 0, 0, V.W, V.H, V.C(30, 26, 48), 0);
-            Gfx.Rect(Root, 0, 0, V.W, 20, V.C(20, 16, 32), 1);
+            _bg = new Scenery(Root, 0.62f);
+            _bg.EmberRate = 3f;
+            Gfx.Rect(Root, 0, 0, V.W, 20, new Color(0.08f, 0.06f, 0.13f, 0.85f), 6);
+            Gfx.Rect(Root, 0, 20, V.W, 1, V.C(120, 96, 60), 6);
             _status = new PixelText(Root, V.W / 2f, 3, "", V.White, Align.Center, 30);
 
             for (int i = 0; i < D.Steps.Length; i++)
@@ -56,15 +64,24 @@ namespace DraftShowdown.Game
                 int col = idx % 5, row = idx / 5;
                 var r = new Rect(66 + col * 38, 22 + row * 44, 36, 42);
                 var c = new Card { Id = h.Id, R = r };
+                c.Glow = Gfx.Sprite(Root, Art.GlowBig, 0, 0, 9, "glow", 2);
+                c.Glow.transform.position = V.Point(r.center.x, r.center.y);
+                c.Glow.color = Color.clear;
                 c.Bg = Gfx.Nine(Root, Art.Card, r.x, r.y, r.width, r.height, 10);
                 c.Hero = Gfx.Sprite(Root, Art.HeroUi(h.Id, Team.Blue), r.x + 2, r.y + 2, 12, h.Name, 2);
                 c.Role = Gfx.Sprite(Root, Art.IconSprite(Art.RoleIcon(h.Role)), r.x + 14, r.y + 33, 13);
                 c.Strip = Gfx.Rect(Root, r.x + 3, r.y + 33, 30, 6, Color.clear, 12);
                 c.Shade = Gfx.Rect(Root, r.x + 2, r.y + 2, 32, 38, new Color(0.08f, 0.06f, 0.12f, 0.7f), 14);
                 c.Ban = Gfx.Sprite(Root, Art.IconSprite(Icon.Prohibido), r.x + 10, r.y + 8, 15, "ban", 2);
+                c.Ban.enabled = false;
+                c.Stamp = Gfx.Sprite(Root, Art.Stamp, 0, 0, 17, "stamp");
+                c.Stamp.transform.position = V.Point(r.center.x, r.center.y - 3);
+                c.Stamp.enabled = false;
                 _cards.Add(c);
                 idx++;
             }
+
+            for (int i = 0; i < 4; i++) { _outline[i] = Gfx.Rect(Root, 0, 0, 1, 1, V.Gold, 18, "outline"); _outline[i].enabled = false; }
 
             // panel de información
             Gfx.Nine(Root, Art.Panel, 2, 110, V.W - 4, 68, 20);
@@ -100,7 +117,10 @@ namespace DraftShowdown.Game
                 Gfx.Nine(Root, Art.Portrait, pickX, 32 + i * 24, 20, 20, 10);
                 _pickSlots[(int)t][i] = Gfx.Sprite(Root, null, pickX + 2, 34 + i * 24, 12, "pick");
                 _pickSlots[(int)t][i].transform.position = V.World(pickX + 2, 34 + i * 24, 16);
+                _pickPos[(int)t][i] = new Vector2(pickX + 2, 34 + i * 24);
             }
+            _banPos[(int)t] = new Vector2(banX + 2, 34);
+            _flags[(int)t] = Gfx.Sprite(Root, Art.Banner(t, 0), banX + 4, 70, 8, "flag");
             Gfx.Nine(Root, Art.Portrait, banX, 32, 20, 20, 10);
             _banSlots[(int)t] = Gfx.Sprite(Root, null, banX + 2, 34, 12, "ban");
             _banSlots[(int)t].transform.position = V.World(banX + 2, 34, 16);
@@ -126,10 +146,10 @@ namespace DraftShowdown.Game
                 bool banned = Banned(c.Id);
                 var owner = OwnerOf(c.Id);
                 bool lit = (_hover == c.Id || _selected == c.Id || _aiHover == c.Id) && D.Available(c.Id);
-                if (_selected == c.Id && ((int)(_t * 4)) % 2 == 1) lit = false;
                 c.Bg.sprite = lit ? Art.CardHi : Art.Card;
                 c.Shade.enabled = banned || owner.HasValue;
-                c.Ban.enabled = banned;
+                if (!banned) c.Stamp.enabled = false;
+                else if (_flying != c.Id) { c.Stamp.enabled = true; c.Stamp.transform.localScale = Vector3.one; c.Stamp.color = Color.white; }
                 c.Strip.color = owner.HasValue ? V.TeamColor(owner.Value) : Color.clear;
                 c.Hero.sprite = Art.HeroUi(c.Id, owner ?? Team.Blue);
                 c.Hero.color = banned ? new Color(0.5f, 0.5f, 0.5f) : Color.white;
@@ -138,9 +158,10 @@ namespace DraftShowdown.Game
             for (int t = 0; t < 2; t++)
             {
                 for (int i = 0; i < 3; i++)
-                    _pickSlots[t][i].sprite = i < D.Picks[t].Count ? Art.HeroUi(D.Picks[t][i], (Team)t) : null;
-                _banSlots[t].sprite = D.Bans[t].Count > 0 ? Art.HeroUi(D.Bans[t][0], (Team)t) : null;
-                _banMarks[t].enabled = D.Bans[t].Count > 0;
+                    _pickSlots[t][i].sprite = i < D.Picks[t].Count && D.Picks[t][i] != _flying ? Art.HeroUi(D.Picks[t][i], (Team)t) : null;
+                bool hasBan = D.Bans[t].Count > 0 && D.Bans[t][0] != _flying;
+                _banSlots[t].sprite = hasBan ? Art.HeroUi(D.Bans[t][0], (Team)t) : null;
+                _banMarks[t].enabled = hasBan;
             }
             for (int i = 0; i < _track.Count; i++)
             {
@@ -208,6 +229,7 @@ namespace DraftShowdown.Game
                 _portrait.sprite = Art.HeroUi(id.Value, owner);
                 _portrait.transform.position = V.World(265, 113, 48);
             }
+            _confirm.Glow = D.Done;
             if (D.Done) _hint.Set("Pulsa ¡A luchar! para empezar la batalla");
             else if (D.Current.Team == Me) _hint.Set("Clic para elegir - Enter para confirmar");
             else _hint.Set("Espera al rival...");
@@ -215,7 +237,7 @@ namespace DraftShowdown.Game
 
         void Confirm()
         {
-            if (D.Done) { G.Go(new BattleScreen(_m)); return; }
+            if (D.Done) { G.Go(new VsScreen(_m)); return; }
             if (_busy || D.Current.Team != Me || !_selected.HasValue) return;
             G.Run(Lock(_selected.Value));
         }
@@ -224,32 +246,150 @@ namespace DraftShowdown.Game
         {
             _busy = true;
             var step = D.Current;
+            var team = step.Team;
+            bool ban = step.Action == DraftAction.Ban;
+            int slot = ban ? 0 : D.Picks[(int)team].Count;
             var card = _cards[(int)h];
+            var center = card.R.center;
             D.Choose(h);
             _selected = null;
             _aiHover = null;
-            G.Sfx.Play(step.Action == DraftAction.Ban ? Snd.Ban : Snd.Pick);
-            // destello de la carta
-            var flash = Gfx.Rect(Root, card.R.x + 2, card.R.y + 2, 32, 38, Color.white, 16);
-            for (int i = 0; i < 4; i++)
-            {
-                flash.enabled = i % 2 == 0;
-                yield return new WaitForSeconds(0.05f);
-            }
-            Object.Destroy(flash.gameObject);
-            if (step.Action == DraftAction.Ban) G.Run(Anim.Fx(Root, 3, card.R.center + new Vector2(0, 0), 0.06f, 50));
+            _flying = h;
             Refresh();
+
+            if (ban)
+            {
+                // el sello cae sobre la carta
+                G.Sfx.Play(Snd.Ban);
+                card.Stamp.enabled = true;
+                float e = 0;
+                while (e < 0.16f)
+                {
+                    e += Time.deltaTime;
+                    float k = Mathf.Clamp01(e / 0.16f);
+                    card.Stamp.transform.localScale = Vector3.one * Mathf.Lerp(3f, 1f, k * k);
+                    card.Stamp.color = new Color(1, 1, 1, k);
+                    yield return null;
+                }
+                card.Stamp.transform.localScale = Vector3.one;
+                card.Stamp.color = Color.white;
+                G.Sfx.Play(Snd.Slam);
+                G.Shake(0.22f);
+                G.Fx.Burst(center, 26, PS.Shards(V.Red, V.C(120, 24, 32)));
+                G.Fx.Burst(center + new Vector2(0, 8), 14, PS.Smoke);
+                Vfx.Flare(center, new Color(1, 0.3f, 0.25f, 0.8f), 40, 0.3f);
+                yield return new WaitForSeconds(0.25f);
+            }
+            else
+            {
+                G.Sfx.Play(Snd.Pick);
+                var flash = Gfx.Rect(Root, card.R.x + 2, card.R.y + 2, 32, 38, Color.white, 16);
+                for (int i = 0; i < 4; i++)
+                {
+                    flash.enabled = i % 2 == 0;
+                    yield return new WaitForSeconds(0.04f);
+                }
+                Object.Destroy(flash.gameObject);
+                Vfx.Flare(center, V.TeamColor(team), 36, 0.3f);
+                G.Fx.Burst(center, 18, PS.Magic(V.TeamColor(team)));
+            }
+
+            // el retrato vuela hasta su hueco dejando una estela
+            var to = ban ? _banPos[(int)team] : _pickPos[(int)team][slot];
+            var from = new Vector2(card.R.x + 2, card.R.y + 2);
+            var fly = Gfx.Sprite(Root, Art.HeroUi(h, team), 0, 0, 60, "fly", 2);
+            G.Sfx.Play(Snd.Swoosh, 0.6f);
+            float ft = 0, dur = 0.38f;
+            var trail = ban ? PS.Smoke : PS.Magic(V.TeamColor(team));
+            while (ft < dur)
+            {
+                ft += Time.deltaTime;
+                float k = Mathf.SmoothStep(0, 1, ft / dur);
+                float sc = Mathf.Lerp(2f, 1f, k);
+                var p = Vector2.Lerp(from, to, k) + new Vector2(0, -Mathf.Sin(k * Mathf.PI) * 18);
+                fly.transform.localScale = new Vector3(sc, sc, 1);
+                fly.transform.position = V.World(Mathf.Round(p.x), Mathf.Round(p.y), 16 * sc);
+                G.Fx.Burst(p + new Vector2(8 * sc, 8 * sc), 1, trail);
+                yield return null;
+            }
+            Object.Destroy(fly.gameObject);
+            _flying = null;
+            Refresh();
+            var mid = to + new Vector2(8, 8);
+            if (!ban)
+            {
+                G.Sfx.Play(Snd.Coin, 0.7f);
+                G.Fx.Ring(mid, 14, 9, PS.Sparks.With(Color.white, V.TeamColor(team)));
+                G.Run(SlotGlow(to - new Vector2(4, 4), V.TeamColor(team)));
+            }
+            else G.Fx.Burst(mid, 8, PS.Smoke);
+
             ShowInfo(h);
-            yield return new WaitForSeconds(0.25f);
+            yield return new WaitForSeconds(0.15f);
             _busy = false;
             Refresh();
             if (D.Done)
             {
                 G.Sfx.Play(Snd.Turn);
+                G.Flash(new Color(1, 0.9f, 0.6f, 0.5f), 0.25f);
+                for (int t = 0; t < 2; t++)
+                    for (int i = 0; i < 3; i++) G.Fx.Burst(_pickPos[t][i] + new Vector2(8, 8), 6, PS.Magic(V.Gold));
                 G.Capture("draft_completo");
                 if (G.AutoPlay) { yield return new WaitForSeconds(0.5f); _confirm.Press(); }
             }
             else if (D.Current.Team != Me) G.Run(AiTurn());
+        }
+
+        IEnumerator SlotGlow(Vector2 at, Color c)
+        {
+            var sr = Gfx.Sprite(Root, Art.SlotGlow, at.x, at.y, 11, "slotglow");
+            float e = 0;
+            while (e < 0.6f && sr != null)
+            {
+                e += Time.deltaTime;
+                sr.color = new Color(c.r, c.g, c.b, 1 - e / 0.6f);
+                yield return null;
+            }
+            if (sr != null) Object.Destroy(sr.gameObject);
+        }
+
+        void Animate(float dt)
+        {
+            foreach (var c in _cards)
+            {
+                bool avail = D.Available(c.Id) && _flying != c.Id;
+                bool up = avail && (_hover == c.Id || _selected == c.Id || _aiHover == c.Id);
+                c.Lift = Mathf.MoveTowards(c.Lift, up ? 3 : 0, dt * 30);
+                float y = c.R.y - Mathf.Round(c.Lift);
+                Gfx.Place(c.Bg.transform, c.R.x, y, c.R.height);
+                Gfx.Place(c.Hero.transform, c.R.x + 2, y + 2, 32);
+                Gfx.Place(c.Role.transform, c.R.x + 14, y + 33, 8);
+                Gfx.SetRect(c.Strip, c.R.x + 3, y + 33, 30, 6);
+                Gfx.SetRect(c.Shade, c.R.x + 2, y + 2, 32, 38);
+                float g = up ? 0.35f + 0.1f * Mathf.Sin(_t * 6) : 0;
+                var gc = _aiHover == c.Id ? V.TeamColor(Me.Other()) : V.Gold;
+                c.Glow.color = new Color(gc.r, gc.g, gc.b, Mathf.MoveTowards(c.Glow.color.a, g, dt * 3));
+                if (up && Random.value < dt * 8)
+                    G.Fx.Burst(new Vector2(c.R.x + Random.Range(2, 34), y + Random.Range(2, 40)), 1, PS.Magic(gc));
+                else if (avail && Random.value < dt * 0.25f)
+                    G.Fx.Burst(new Vector2(c.R.x + Random.Range(4, 32), y + Random.Range(4, 30)), 1, PS.Magic(V.Cyan));
+            }
+
+            // contorno dorado de la carta seleccionada
+            bool sel = _selected.HasValue && _flying == null;
+            foreach (var o in _outline) o.enabled = sel;
+            if (sel)
+            {
+                var c = _cards[(int)_selected.Value];
+                float x = c.R.x - 1, y = c.R.y - Mathf.Round(c.Lift) - 1, w = c.R.width + 2, hh = c.R.height + 2;
+                var col = Color.Lerp(V.Gold, Color.white, 0.5f + 0.5f * Mathf.Sin(_t * 10));
+                Gfx.SetRect(_outline[0], x, y, w, 1);
+                Gfx.SetRect(_outline[1], x, y + hh - 1, w, 1);
+                Gfx.SetRect(_outline[2], x, y, 1, hh);
+                Gfx.SetRect(_outline[3], x + w - 1, y, 1, hh);
+                foreach (var o in _outline) o.color = col;
+            }
+            for (int t = 0; t < 2; t++) _flags[t].sprite = Art.Banner((Team)t, ((int)(_t * 2.5f + t)) % 2);
         }
 
         IEnumerator AiTurn()
@@ -280,6 +420,8 @@ namespace DraftShowdown.Game
         public override void Tick(float dt)
         {
             _t += dt;
+            _bg.Tick(dt);
+            Animate(dt);
             if (_confirm.Tick(G)) return;
             if (InputX.Down(K.Esc)) { G.Go(new TitleScreen()); return; }
 
@@ -293,6 +435,7 @@ namespace DraftShowdown.Game
             }
 
             bool myTurn = !D.Done && !_busy && D.Current.Team == Me;
+            if (myTurn && _hover.HasValue && !D.Available(_hover.Value)) G.CursorKind = Art.CursorKind.Forbid;
             if (myTurn && G.AutoPlay)
             {
                 _selected = DraftAI.Choose(D, _m.Difficulty, _m.Rng);

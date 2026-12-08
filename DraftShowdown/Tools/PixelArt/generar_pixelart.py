@@ -1308,6 +1308,8 @@ def main():
     prev = prev.resize((W * 4, H * 4), Image.NEAREST)
     prev.save(os.path.join(os.path.dirname(__file__), "preview.png"))
     print("Pixel art generado en", RES)
+    import generar_efectos
+    generar_efectos.main()
 
 if __name__ == "__main__":
     main()

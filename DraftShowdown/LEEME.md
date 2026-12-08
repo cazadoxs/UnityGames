@@ -55,15 +55,38 @@ los sonidos y la música se sintetizan al arrancar y la escena se construye por 
 Daño de un ataque = ATQ − DEF (mínimo 1). Los escudos absorben daño y caducan al empezar tu turno.
 Todas las cifras están en `Scripts/Core/Heroes.cs`.
 
+## Efectos e interfaz
+
+- **Fondos con parallax**: cielo nocturno con luna, montañas, bosque y castillo que se desplazan,
+  con brasas y luciérnagas (título, ayuda, draft, VS y resultados).
+- **Transiciones** entre pantallas con un barrido de cuadros, **destellos** de pantalla, **temblor**
+  y **hit-stop** (el tiempo casi se para un instante en los golpes fuertes).
+- **Partículas** propias (chispas, fuego, humo, polvo, escombros, hielo, magia, confeti, almas...)
+  en un pool de hasta 700, siempre alineadas al píxel.
+- **Draft**: las cartas se elevan y brillan al pasar el ratón, la elegida tiene un contorno dorado,
+  el retrato vuela hasta su hueco con estela y el bloqueo estampa un sello rojo con temblor y humo.
+- **Pantalla VS** antes de cada batalla: los equipos entran en franjas con estelas y un «VS» enorme
+  cae con onda expansiva.
+- **Batalla**: antorchas animadas en las esquinas, viñeta, luciérnagas, destellos en el agua,
+  casillas que laten, pisadas del camino, contorno dorado/rojo, poses de ataque, golpe y paso,
+  números de daño que saltan, barras de vida con «fantasma», retratos que tiemblan al recibir daño,
+  escudo en burbuja, brasas al quemarse, escarcha al congelarse, almas al caer y un efecto propio
+  para cada habilidad (bola de fuego con estela y explosión, pisotón con onda y escombros,
+  lluvia de flechas, columna de luz, torbellino, paso sombrío, círculo mágico del himno...).
+- **Interfaz**: paneles y botones ornamentados con brillo al pasar el ratón, flecha de menú,
+  cursor propio que cambia según la acción (atacar, mover, habilidad, prohibido), estandartes ondeando,
+  rótulos de turno que se abren y golpean, confeti al ganar y ceniza al perder.
+
 ## Estructura
 
 | Carpeta / archivo | Qué es |
 | --- | --- |
 | `Assets/DraftShowdown/Scripts/Core` | Reglas puras en C# sin Unity: draft, batalla, mapas simétricos, IA del draft y de combate |
-| `Assets/DraftShowdown/Scripts/Game` | Presentación: pantalla virtual 320×180 pixel-perfect, fuente, sonido, pantallas (título, draft, batalla, resultado) |
+| `Assets/DraftShowdown/Scripts/Game` | Presentación: pantalla virtual 320×180 pixel-perfect, fuente, sonido, pantallas (título, draft, VS, batalla, resultado), partículas y efectos |
 | `Assets/DraftShowdown/Scripts/Editor` | Importador de texturas sin filtrado y menú «Draft Showdown» |
 | `Assets/Resources/DraftShowdown` | Atlas PNG generados (héroes, terreno, efectos, iconos, interfaz, fuente) |
 | `Tools/PixelArt/generar_pixelart.py` | Todo el pixel art dibujado como mapas de caracteres; genera los PNG, `FontData.cs` y `preview.png` |
+| `Tools/PixelArt/generar_efectos.py` | Segunda tanda (la llama el anterior): poses extra, efectos de 32×32, brillos, fondos, viñeta, interfaz ornamentada y `preview_efectos.png` |
 | `Tools/CoreTests` | Pruebas del núcleo sin Unity, incluidas 240 partidas IA contra IA |
 
 Cómo funciona por dentro: el núcleo (`Battle`) aplica las reglas y deja una lista de eventos
