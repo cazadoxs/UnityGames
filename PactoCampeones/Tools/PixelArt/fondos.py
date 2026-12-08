@@ -22,63 +22,157 @@ def tree(img, cx, by, r, rng, col=(52, 112, 66)):
                 pset(img, cx + x, by - r // 2 + y, c)
 
 
-def arena():
-    rng = random.Random(3)
+THEMES = {
+    "Pradera": dict(g=((98, 170, 72), (88, 158, 66)), path=((196, 160, 104), (176, 140, 90), (150, 116, 74)),
+                    tuft=(64, 130, 56), flowers=((250, 240, 120), (240, 120, 150)), rock=((150, 144, 140), (200, 196, 190), (92, 88, 92)),
+                    wall=((120, 112, 110), (92, 88, 92)), tree="arbol", line=(230, 240, 200)),
+    "Tundra": dict(g=((228, 236, 248), (214, 226, 244)), path=((176, 206, 232), (160, 192, 224), (120, 156, 200)),
+                   tuft=(190, 206, 228), flowers=((160, 228, 252), (255, 255, 255)), rock=((160, 190, 220), (232, 244, 255), (100, 130, 170)),
+                   wall=((150, 160, 182), (110, 120, 146)), tree="pino", line=(120, 156, 200)),
+    "Desierto": dict(g=((236, 202, 132), (226, 190, 118)), path=((206, 166, 104), (192, 152, 94), (160, 120, 72)),
+                     tuft=(200, 160, 96), flowers=((120, 170, 80), (250, 240, 200)), rock=((196, 150, 100), (236, 206, 160), (140, 100, 64)),
+                     wall=((196, 156, 104), (160, 120, 80)), tree="cactus", line=(250, 236, 200)),
+    "Volcan": dict(g=((70, 52, 60), (60, 44, 52)), path=((96, 82, 88), (84, 72, 78), (50, 36, 44)),
+                   tuft=(110, 60, 50), flowers=((252, 162, 52), (228, 74, 48)), rock=((40, 30, 40), (110, 96, 104), (24, 20, 30)),
+                   wall=((70, 60, 70), (44, 36, 46)), tree="obsidiana", line=(252, 162, 52)),
+    "Ciudadela": dict(g=((76, 66, 98), (68, 58, 88)), path=((112, 100, 130), (100, 88, 118), (60, 50, 76)),
+                      tuft=(60, 50, 80), flowers=((196, 160, 246), (150, 255, 120)), rock=((120, 110, 140), (160, 150, 180), (50, 42, 66)),
+                      wall=((90, 80, 110), (62, 54, 80)), tree="brasero", line=(196, 160, 246)),
+}
+
+
+def pine(img, cx, by, r):
+    rect(img, cx - 1, by - 3, cx + 1, by, (98, 62, 38))
+    for k in range(r * 2):
+        w = (k * r) // (r * 2) + 1
+        y = by - 3 - r * 2 + k
+        for x in range(-w, w + 1):
+            c = (52, 112, 90) if x < 0 else (40, 90, 76)
+            if k % 4 == 0 or abs(x) == w:
+                c = (236, 244, 255) if k % 4 == 0 else (24, 20, 37)
+            pset(img, cx + x, y, c)
+
+
+def cactus(img, cx, by, r):
+    col, dk = (88, 150, 72), (60, 110, 56)
+    rect(img, cx - 2, by - r * 2, cx + 2, by, col)
+    rect(img, cx + 1, by - r * 2, cx + 2, by, dk)
+    rect(img, cx - 6, by - r, cx - 3, by - r + 2, col)
+    rect(img, cx - 6, by - r - 5, cx - 5, by - r + 2, col)
+    rect(img, cx + 3, by - r - 3, cx + 6, by - r - 1, col)
+    rect(img, cx + 5, by - r - 8, cx + 6, by - r - 1, dk)
+    pset(img, cx, by - r * 2 - 1, (240, 120, 150))
+
+
+def obsidian(img, cx, by, r):
+    for k in range(r * 2):
+        w = max(0, (r * 2 - k) // 4)
+        for x in range(-w, w + 1):
+            pset(img, cx + x, by - k, (40, 30, 52) if x <= 0 else (24, 20, 37))
+        if k % 5 == 2:
+            pset(img, cx - w, by - k, (252, 162, 52))
+
+
+def brazier(img, cx, by, r):
+    rect(img, cx - 1, by - 10, cx + 1, by, (60, 50, 76))
+    rect(img, cx - 4, by - 13, cx + 4, by - 10, (40, 34, 56))
+    for k, c in enumerate(((150, 255, 120), (110, 210, 90), (200, 255, 180))):
+        rect(img, cx - 2 + k % 2, by - 18 + k * 2, cx + 2 - k % 2, by - 15 + k, c)
+
+
+def arena(theme="Pradera", name=None):
+    t = THEMES[theme]
+    rng = random.Random(3 + len(theme))
     img = new(W, H)
-    g1, g2 = (98, 170, 72), (88, 158, 66)
+    g1, g2 = t["g"]
     for y in range(H):
         for x in range(W):
             c = g1 if ((x // 18) + (y // 18)) % 2 == 0 else g2
             pset(img, x, y, c)
-    # camino central de tierra
+    if theme == "Volcan":
+        # grietas de lava
+        for _ in range(14):
+            x, y = rng.randrange(10, W - 10), rng.randrange(60, 400)
+            for k in range(rng.randrange(10, 26)):
+                pset(img, x, y, (252, 162, 52) if k % 3 else (228, 74, 48))
+                pset(img, x + 1, y, (150, 38, 46))
+                x += rng.choice((-1, 0, 1)); y += rng.choice((0, 1))
+    pc, pc2, pe = t["path"]
     for y in range(40, 410):
         wob = int(2 * math.sin(y / 23))
         for x in range(118 + wob, 153 + wob):
-            c = (196, 160, 104) if (x * 7 + y * 3) % 11 else (176, 140, 90)
+            c = pc if (x * 7 + y * 3) % 11 else pc2
             edge = x in (118 + wob, 152 + wob)
-            pset(img, x, y, (150, 116, 74) if edge else c)
-    # matas de hierba y flores
+            pset(img, x, y, pe if edge else c)
     for _ in range(420):
         x, y = rng.randrange(14, W - 14), rng.randrange(30, 420)
         if 114 < x < 156:
             continue
         k = rng.random()
         if k < 0.7:
-            pset(img, x, y, (64, 130, 56)); pset(img, x + 1, y - 1, (64, 130, 56)); pset(img, x - 1, y - 1, (64, 130, 56))
+            tc = t["tuft"]
+            pset(img, x, y, tc); pset(img, x + 1, y - 1, tc); pset(img, x - 1, y - 1, tc)
         elif k < 0.85:
-            pset(img, x, y, (250, 240, 120)); pset(img, x, y + 1, (52, 112, 66))
+            pset(img, x, y, t["flowers"][0]); pset(img, x, y + 1, dark(t["tuft"], 0.2))
         else:
-            pset(img, x, y, (240, 120, 150)); pset(img, x, y + 1, (52, 112, 66))
-    # piedras en el borde del camino
+            pset(img, x, y, t["flowers"][1]); pset(img, x, y + 1, dark(t["tuft"], 0.2))
+    r1, r2, r3 = t["rock"]
     for _ in range(30):
         x, y = rng.choice([rng.randrange(108, 118), rng.randrange(153, 163)]), rng.randrange(50, 400)
-        rect(img, x, y, x + 2, y + 1, (150, 144, 140)); pset(img, x, y, (200, 196, 190)); rect(img, x, y + 2, x + 2, y + 2, (92, 88, 92))
-    # línea del centro
+        rect(img, x, y, x + 2, y + 1, r1); pset(img, x, y, r2); rect(img, x, y + 2, x + 2, y + 2, r3)
+    if theme == "Desierto":
+        # pozos de arenas movedizas (los mismos que usa la simulación)
+        for cx in (135 - 66, 135 + 66):
+            for y in range(-14, 15):
+                for x in range(-28, 29):
+                    d = math.hypot(x / 28, y / 13)
+                    if d < 1:
+                        ring = int(d * 6 + math.atan2(y, x) * 1.2) % 3
+                        c = ((176, 136, 84), (160, 120, 72), (190, 150, 96))[ring]
+                        if d > 0.9:
+                            c = (130, 96, 60)
+                        pset(img, cx + x, 224 + y, c)
+    lc = t["line"]
     for x in range(14, W - 14):
-        if (x // 4) % 2 == 0:
-            pset(img, x, 224, (230, 240, 200))
-    # campamentos: arriba el rival (rojo), abajo tú (azul)
+        if (x // 4) % 2 == 0 and not (theme == "Desierto" and (41 <= x <= 97 or 173 <= x <= 229)):
+            pset(img, x, 224, lc)
+    wa, wb = t["wall"]
     for (y0, team) in ((26, (190, 56, 56)), (404, (60, 110, 210))):
-        rect(img, 0, y0, W - 1, y0 + 21, (120, 112, 110))
+        rect(img, 0, y0, W - 1, y0 + 21, wa)
         for bx in range(0, W, 10):
             for by in range(y0, y0 + 22, 6):
                 off = 5 if (by // 6) % 2 else 0
-                rect(img, bx + off, by, bx + off, by + 5, (92, 88, 92))
-            rect(img, bx, y0 + 5, bx + 9, y0 + 5, (92, 88, 92))
+                rect(img, bx + off, by, bx + off, by + 5, wb)
+            rect(img, bx, y0 + 5, bx + 9, y0 + 5, wb)
         top = y0 + 21 if y0 < 200 else y0
         rect(img, 0, top, W - 1, top, (24, 20, 37))
-        # almenas y estandartes
         for bx in range(20, W - 20, 46):
             by = y0 + 21 if y0 < 200 else y0 - 13
-            rect(img, bx, by - 2 if y0 > 200 else by, bx, by + (13 if y0 < 200 else 13), (98, 62, 38))
+            rect(img, bx, by - 2 if y0 > 200 else by, bx, by + 13, (98, 62, 38))
             for k in range(10):
                 w = 7 if k < 8 else 7 - (k - 7) * 2
-                rect(img, bx + 1, (by + 1 if y0 < 200 else by + 1) + k, bx + max(1, w), (by + 1 if y0 < 200 else by + 1) + k, team if k % 4 else light(team, 0.25))
-    # árboles en los lados
+                rect(img, bx + 1, by + 1 + k, bx + max(1, w), by + 1 + k, team if k % 4 else light(team, 0.25))
+    deco = t["tree"]
     for y in range(60, 420, 26):
-        tree(img, 4 + rng.randrange(-2, 3), y + rng.randrange(-4, 5), 9, rng)
-        tree(img, W - 5 + rng.randrange(-2, 3), y + 13 + rng.randrange(-4, 5), 9, rng)
-    save(img, "bg_arena")
+        for side in (0, 1):
+            cx = (4 if side == 0 else W - 5) + rng.randrange(-2, 3)
+            by = y + side * 13 + rng.randrange(-4, 5)
+            if deco == "arbol":
+                tree(img, cx, by, 9, rng)
+            elif deco == "pino":
+                pine(img, cx, by + 6, 8)
+            elif deco == "cactus":
+                cactus(img, cx + (3 if side == 0 else -3), by + 6, 6)
+            elif deco == "obsidiana":
+                obsidian(img, cx + (2 if side == 0 else -2), by + 6, 7)
+            else:
+                brazier(img, cx + (3 if side == 0 else -3), by + 6, 6)
+    save(img, name or ("bg_arena_" + theme))
+
+
+def arenas():
+    for th in THEMES:
+        arena(th)
 
 
 def menu():

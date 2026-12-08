@@ -8,7 +8,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 from px import *
-import unidades, interfaz, fondos, fuente, animacion
+import unidades, interfaz, fondos, fuente, animacion, efectos
 
 
 def strip(rows, team):
@@ -61,8 +61,8 @@ def preview(sprites):
         x += e.width + 2
         line_h = max(line_h, e.height)
     strip = strip.crop((0, 0, w, y + line_h + 2))
-    bgs = [Image.open(os.path.join(OUT, n + ".png")).convert("RGBA") for n in ("bg_menu", "bg_taberna", "bg_arena")]
-    full = Image.new("RGBA", (max(w, sheet.width, 3 * 272), sheet.height + strip.height + 482), (60, 50, 80, 255))
+    bgs = [Image.open(os.path.join(OUT, n + ".png")).convert("RGBA") for n in ("bg_menu", "bg_taberna", "bg_arena_Pradera", "bg_arena_Tundra", "bg_arena_Desierto", "bg_arena_Volcan", "bg_arena_Ciudadela")]
+    full = Image.new("RGBA", (max(w, sheet.width, 7 * 272), sheet.height + strip.height + 482), (60, 50, 80, 255))
     full.alpha_composite(sheet, (0, 0))
     full.alpha_composite(strip, (0, sheet.height))
     for i, b in enumerate(bgs):
@@ -81,7 +81,8 @@ def main():
     interfaz.panels()
     interfaz.card_parts()
     interfaz.fx()
-    fondos.arena()
+    fondos.arenas()
+    efectos.build()
     fondos.menu()
     fondos.taberna()
     fuente.build()

@@ -316,6 +316,30 @@ namespace Pacto.Game
             if (sr != null) Object.Destroy(sr.gameObject);
         }
 
+        /// <summary>Reproduce una tira de fotogramas (pixel art) una vez y la borra.</summary>
+        public static IEnumerator Anim(Transform parent, string strip, int frames, Vector2 at, float fps, int order,
+            float scale = 1, bool additive = false, Color? tint = null, Vector2? pivot = null, bool flipX = false)
+        {
+            var tex = Art.Tex(strip);
+            int fw = tex.width / frames;
+            var piv = pivot ?? new Vector2(0.5f, 0.5f);
+            var sr = Gfx.Spr(parent, Art.Cut(strip, new Rect(0, 0, fw, tex.height), piv), at.x, at.y, order, scale, strip);
+            sr.flipX = flipX;
+            if (additive) sr.sharedMaterial = Art.Additive;
+            if (tint.HasValue) sr.color = tint.Value;
+            float e = 0;
+            int last = 0;
+            while (sr != null)
+            {
+                e += Time.deltaTime;
+                int f = (int)(e * fps);
+                if (f >= frames) break;
+                if (f != last) { last = f; sr.sprite = Art.Cut(strip, new Rect(f * fw, 0, fw, tex.height), piv); }
+                yield return null;
+            }
+            if (sr != null) Object.Destroy(sr.gameObject);
+        }
+
         /// <summary>Número o texto que salta y se desvanece.</summary>
         public static IEnumerator Pop(Transform parent, string text, Vector2 at, int size, Color c, float time = 0.9f, float drift = 0, int order = 1200)
         {

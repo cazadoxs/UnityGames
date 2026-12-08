@@ -30,9 +30,48 @@ Juego de cartas con combates automáticos para PC, hecho en **Unity 6** (6000.1.
   - Escarcha: ralentizar.
   - Raíz: vida.
   - Sombra: robo de vida.
-- **Ligas:** ganar da trofeos y perder los quita. Las ligas son Bronce, Plata, Oro, Diamante y Maestro, y el rival es más listo en las ligas altas.
+- **Ligas y copas:** ganar da trofeos y perder los quita. Las ligas son Bronce, Plata, Oro, Diamante y Maestro, y el rival es más listo en las ligas altas.
+  - Cada liga tiene su **arena** con sus propias reglas y desbloquea un **líder**.
+  - Alcanzar una liga por primera vez te da su **copa**. Los líderes y copas dependen de tu récord, así que no se pierden aunque bajes.
+  - **Camino de ligas** (pulsa el panel de liga del menú): las cinco ligas con su arena, su regla y su líder.
 
-**Controles:** ratón. Enter acepta, Esc vuelve, Espacio cambia la velocidad del combate (x1/x2) y F2 silencia el sonido.
+### Líderes y poderes
+
+Antes de jugar eliges un líder (panel de líder del menú). Su poder se usa **una vez por combate**, cuando se ha cargado (4 s): pulsa su retrato abajo o la tecla **Q**. Al usarlo, la batalla se para un instante y su retrato cruza la pantalla.
+
+| Líder | Se desbloquea | Poder |
+|---|---|---|
+| Ayla, la Guardabosques | desde el principio | **Raíces:** daño y 2,5 s de aturdimiento al grupo enemigo más denso |
+| Bruno, el Forjallamas | desde el principio | **Grito de guerra:** tus tropas pegan un 50 % más fuerte y más rápido durante 5 s |
+| Nerea, la Reina del Hielo | 200 trofeos (Plata) | **Tormenta de hielo:** daña y frena a todos los enemigos y congela a los del centro |
+| Vex, el Señor de los Huesos | 500 (Oro) | **Legión de huesos:** 3 esqueletos de 2 estrellas en tu primera línea |
+| Sol, la Sanadora | 900 (Diamante) | **Luz sagrada:** cura un 40 % y da escudo a tus tropas |
+| Kael, el Llamatormentas | 1400 (Maestro) | **Rayo divino:** seis rayos sobre los enemigos más fuertes |
+
+### Arenas
+
+| Liga | Arena | Regla |
+|---|---|---|
+| Bronce | Pradera del Alba | Sin reglas especiales |
+| Plata | Tundra Helada | Todos se mueven un 20 % más despacio |
+| Oro | Dunas de Sal | Dos pozos de arenas movedizas frenan a la mitad |
+| Diamante | Caldera Roja | Cada 6 s brotan géiseres de lava que dañan a los dos bandos (aviso previo en rojo) |
+| Maestro | Ciudadela Umbría | La furia llega a los 18 s en vez de a los 28 s |
+
+### Rivales con personalidad
+
+El rival de la IA lleva un líder de tu liga o de una inferior y drafta con su estilo: prefiere las cartas de la facción de su líder y un tipo de juego (Bruno agresivo, Ayla muralla, Sol resistente, Nerea control, Vex enjambre, Kael artillería). Usa su poder cuando más daño hace: con varios enemigos juntos, cuando su ejército está tocado, etc.
+
+### Modos de juego
+
+- **Jugar (clasificatoria):** contra la IA, con trofeos y en la arena de tu liga.
+- **A dos (mismo PC):** J1 y J2 en el mismo ordenador. Primero elige J1, luego una pantalla pide pasar el ordenador a J2 para que no vea las cartas. En combate, J1 usa su poder con **Q** (abajo) y J2 con **P** (arriba). No da trofeos.
+- **En red (LAN):** dos ordenadores en la **misma red local** (wifi o cable). Uno pulsa *Crear partida* y ve su IP; el otro pulsa *Unirse* y la escribe. Cada uno ve su propio ejército abajo. No da trofeos.
+  - Funciona por *lockstep*: los dos ordenadores simulan el mismo combate (es determinista) y solo se envían las cartas elegidas y cuándo se usa el poder. Usa TCP en el puerto **7777**.
+  - Si el cortafuegos de Windows pregunta, hay que permitir la conexión en redes privadas.
+  - **Límites:** no hay servidor de emparejamiento, así que por internet solo funciona abriendo el puerto 7777 en el router de quien crea la partida (o con una VPN tipo LAN como ZeroTier o Tailscale). Los dos tienen que tener la misma versión del juego.
+
+**Controles:** ratón. Enter acepta, Esc vuelve, **Q** usa el poder de tu líder (J2: **P**), Espacio cambia la velocidad del combate (x1/x2) y F2 silencia el sonido.
 
 ## Abrir el proyecto
 
@@ -48,12 +87,12 @@ Prueba automática: `PactoDeCampeones.exe -autotest -autotestOut capturas`. Jueg
 
 | Carpeta | Contenido |
 |---|---|
-| `Assets/Pacto/Scripts/Core` | Reglas puras en C#, sin Unity: cartas, draft, combate determinista a 30 pasos por segundo, IA del draft |
+| `Assets/Pacto/Scripts/Core` | Reglas puras en C#, sin Unity: cartas, draft, combate determinista a 30 pasos por segundo, arenas, líderes y poderes, IA del draft y red LAN (`Lockstep.cs`) |
 | `Assets/Pacto/Scripts/Game` | Pantallas, cartas, efectos, partículas, texto, sonido sintetizado y música |
 | `Assets/Pacto/Scripts/Editor` | Importador de texturas, creación de la escena y compilación |
 | `Assets/Pacto/Resources/Pacto` | Pixel art generado: campeones (azul y rojo), cartas, iconos, efectos, fondos y fuente |
 | `Tools/PixelArt` | Scripts de Python (solo Pillow) que dibujan todo el pixel art a partir de mapas de caracteres |
-| `Tools/CoreTests` | Pruebas del núcleo sin Unity, con 300 partidas IA contra IA para el equilibrio |
+| `Tools/CoreTests` | Pruebas del núcleo sin Unity: 300 partidas IA contra IA para el equilibrio de cartas y líderes, y una partida en red completa entre dos clientes en este mismo ordenador |
 
 ## Regenerar el arte
 

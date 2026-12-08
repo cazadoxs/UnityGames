@@ -16,8 +16,11 @@ namespace Pacto.Game
         const float OfferY = 108, SlotY = 296, InfoY = 196;
         static readonly float[] SlotX = { 37, 101, 165, 229 };
 
+        readonly Session _s;
         readonly Match _m;
+        readonly Team _t;
         readonly Rng _aiRng;
+        bool _netLost;
         St _st = St.Busy;
         readonly List<CardView> _offer = new List<CardView>();
         readonly CardView[] _slots = new CardView[Loadout.Size];
@@ -31,29 +34,34 @@ namespace Pacto.Game
         CardId? _shown;
         float _time, _auto, _ambient;
 
-        PlayerState Me => _m.P(Team.Player);
+        PlayerState Me => _m.P(_t);
+        Team Rival => _t.Other();
 
-        public DraftScreen(Match m)
+        /// <summary>Draft del bando <paramref name="t"/>: en el modo a dos, primero J1 (abajo) y luego J2 (arriba).</summary>
+        public DraftScreen(Session s, Team t)
         {
-            _m = m;
-            _aiRng = new Rng(m.Seed * 31 + 7 + m.Round);
+            _s = s;
+            _m = s.M;
+            _t = t;
+            _aiRng = new Rng(_m.Seed * 31 + 7 + _m.Round);
         }
 
         public override void Enter()
         {
             G.Sfx.Music("draft");
-            _m.BeginRound();
-            DraftAI.DraftAll(_m, Team.Enemy, _m.Difficulty, _aiRng);
+            // en el modo a dos, la ronda ya la empezó J1
+            if (!(_s.Mode == Mode.Local && _t == Team.Enemy)) _m.BeginRound();
+            if (_s.Mode == Mode.Clasificatoria) DraftAI.DraftAll(_m, Rival, _m.Difficulty, _aiRng, _m.P(Rival).Leader);
 
             Gfx.Spr(Root, Art.Get("bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
 
             // barra superior
             Gfx.Nine(Root, Art.Panel, D.W / 2, 12, D.W + 8, 28, 50, false, "barra");
-            new Txt(Root, "TÚ", 6, 7, 1, D.Cyan, Align.Left, 55);
+            new Txt(Root, _s.Label(_t), 6, 7, 1, _t == Team.Player || _s.Mode != Mode.Local ? D.Cyan : D.C("ff9a9a"), Align.Left, 55);
             _myHearts = new Hearts(Root, 10, 18, Match.StartLives, 56);
             _myHearts.Set(Me.Lives);
-            var rv = _m.P(Team.Enemy);
-            new Txt(Root, rv.Name, D.W - 6, 7, 1, D.C("ff9a9a"), Align.Right, 55);
+            var rv = _m.P(Rival);
+            new Txt(Root, _s.Label(Rival), D.W - 6, 7, 1, D.C("ff9a9a"), Align.Right, 55);
             _rivalHearts = new Hearts(Root, D.W - 10, 18, Match.StartLives, 56, true);
             _rivalHearts.Set(rv.Lives);
             new Txt(Root, "RONDA " + _m.Round, D.W / 2, 8, 1, D.Gold, Align.Center, 55);
@@ -68,7 +76,7 @@ namespace Pacto.Game
             _infoDesc = new Txt(Root, "", D.W / 2, InfoY + 7, 1, D.White, Align.Center, 45, false, 240);
 
             // mazo
-            new Txt(Root, "TU MAZO", D.W / 2, 246, 1, D.Gold, Align.Center, 45);
+            new Txt(Root, _s.Mode == Mode.Local ? "MAZO DE " + _s.Label(_t) : "TU MAZO", D.W / 2, 246, 1, D.Gold, Align.Center, 45);
             Gfx.Nine(Root, Art.PanelDark, D.W / 2, SlotY, 262, 88, 38, false, "mazo");
             for (int i = 0; i < Loadout.Size; i++)
             {
@@ -197,13 +205,16 @@ namespace Pacto.Game
                 G.Fx.Emit(new Vector2(Random.Range(0, D.W), D.H + 4), new Vector2(Random.Range(-2, 2), Random.Range(-14, -6)), Pfx.Firefly.With(D.C("ffd890", 0.8f), D.C("ff9040", 0)).At(3));
             }
 
-            if (_reroll.Tick(G, dt) && _st == St.Choosing && _m.CanReroll(Team.Player))
+            NetTick();
+            if (_reroll.Tick(G, dt) && _st == St.Choosing && _m.CanReroll(_t))
             {
-                _m.Reroll(Team.Player);
+                _m.Reroll(_t);
+                _s.Net?.SendReroll(_m.Round);
                 G.Sfx.Play(Snd.Reroll);
                 Run(RerollAnim());
             }
             if (_fight.Tick(G, dt) && _st == St.Done) StartBattle();
+            if (_st == St.Done && _s.Mode == Mode.Red && !_fight.Active && _m.DraftDone(Rival)) ShowFight();
 
             if (_st == St.Choosing) Choosing();
             else if (_st == St.Replacing) Replacing();
@@ -279,7 +290,7 @@ namespace Pacto.Game
         void Choose(int index, int replaceSlot)
         {
             var id = _offer[index].Id;
-            if (replaceSlot < 0 && _m.NeedsReplace(Team.Player, id))
+            if (replaceSlot < 0 && _m.NeedsReplace(_t, id))
             {
                 _pendingId = id;
                 _st = St.Replacing;
@@ -287,8 +298,9 @@ namespace Pacto.Game
                 G.Sfx.Play(Snd.Click);
                 return;
             }
-            var outcome = _m.Pick(Team.Player, id, replaceSlot, out int slot);
+            var outcome = _m.Pick(_t, id, replaceSlot, out int slot);
             if (outcome == PickOutcome.Invalid) { G.Sfx.Play(Snd.Error); return; }
+            _s.Net?.SendPick(_m.Round, id, replaceSlot);
             _st = St.Busy;
             Run(PickAnim(index, slot, outcome));
         }
@@ -414,7 +426,7 @@ namespace Pacto.Game
             BuildSynergies();
             UpdateTop();
             yield return new WaitForSeconds(0.15f);
-            if (_m.DraftDone(Team.Player)) yield return Finish();
+            if (_m.DraftDone(_t)) yield return Finish();
             else yield return Deal();
         }
 
@@ -436,19 +448,56 @@ namespace Pacto.Game
         {
             _st = St.Done;
             UpdateTop();
-            Hint("¡MAZO LISTO! TU RIVAL TAMBIÉN HA ELEGIDO", D.C("a0ffb0"));
-            _fight.SetActive(true);
-            _fight.SetPos(D.W / 2, OfferY);
             G.Sfx.Play(Snd.RoundWin, 0.7f);
             G.Fx.Burst(new Vector2(D.W / 2, OfferY), 24, Pfx.Magic(D.Gold).At(1300));
+            if (_s.Mode == Mode.Red && !_m.DraftDone(Rival))
+            {
+                Hint("¡MAZO LISTO! ESPERANDO A QUE EL RIVAL ELIJA...", D.C("ffd080"));
+                yield break;
+            }
+            ShowFight();
             yield return null;
+        }
+
+        void ShowFight()
+        {
+            bool handoff = _s.Mode == Mode.Local && _t == Team.Player;
+            Hint(handoff ? "¡MAZO LISTO! AHORA ELIGE J2" : _s.Mode == Mode.Local ? "¡MAZOS LISTOS!" : "¡MAZO LISTO! TU RIVAL TAMBIÉN HA ELEGIDO", D.C("a0ffb0"));
+            _fight.SetText(handoff ? "TURNO DE J2" : "¡A LUCHAR!");
+            _fight.SetActive(true);
+            _fight.SetPos(D.W / 2, OfferY);
+            if (_s.Mode == Mode.Red) G.Sfx.Play(Snd.Spell);
         }
 
         void StartBattle()
         {
             if (Me.Loadout.Filled == 0) return;
             _st = St.Busy;
-            G.Go(new BattleScreen(_m));
+            if (_s.Mode == Mode.Local && _t == Team.Player) G.Go(new HandoffScreen(_s));
+            else G.Go(new BattleScreen(_s));
+        }
+
+        /// <summary>En red: aplica lo que elige el rival y vigila la conexión.</summary>
+        void NetTick()
+        {
+            var net = _s.Net;
+            if (net == null || _netLost) return;
+            net.Poll();
+            net.ApplyRemoteDraft(_m);
+            if (net.Closed)
+            {
+                _netLost = true;
+                _st = St.Busy;
+                Run(Banner.Show(Root, "SIN CONEXIÓN", "rojo", 224, 2.5f, 2, (net.Error ?? "EL RIVAL SE HA IDO").ToUpperInvariant()));
+                Run(Leave());
+            }
+        }
+
+        IEnumerator Leave()
+        {
+            yield return new WaitForSeconds(3f);
+            _s.Net?.Dispose();
+            G.Go(new TitleScreen());
         }
 
         // ---------------------------------------------------------------- interfaz
@@ -457,7 +506,7 @@ namespace Pacto.Game
             for (int i = 0; i < _pips.Count; i++)
                 _pips[i].sprite = Art.Get(i < Me.Picks ? "i_estrella" : "i_estrella_vacia");
             _reroll.SetActive(Me.Rerolls > 0 && _st != St.Done);
-            _reroll.Enabled = _m.CanReroll(Team.Player) && _st == St.Choosing;
+            _reroll.Enabled = _m.CanReroll(_t) && _st == St.Choosing;
             _reroll.SetText($"CAMBIAR ({Me.Rerolls})");
             if (_st != St.Done && _st != St.Replacing)
                 Hint($"ELECCIÓN {Mathf.Min(Me.Picks + 1, Match.DrawsPerRound)} DE {Match.DrawsPerRound}: ELIGE UNA CARTA", D.White);
@@ -500,9 +549,9 @@ namespace Pacto.Game
             {
                 _auto = 0;
                 if (Me.Picks == 0 && _m.Round == 1) G.Capture("draft");
-                var id = DraftAI.Choose(_m, Team.Player, Difficulty.Normal, _aiRng, out int rep);
+                var id = DraftAI.Choose(_m, _t, Difficulty.Normal, _aiRng, out int rep);
                 int idx = _offer.FindIndex(c => c.Id == id);
-                if (rep < 0 && _m.NeedsReplace(Team.Player, id)) rep = 0;
+                if (rep < 0 && _m.NeedsReplace(_t, id)) rep = 0;
                 if (idx >= 0) Choose(idx, rep);
             }
             else if (_st == St.Done && _auto > 0.8f && !G.Transitioning)
@@ -511,6 +560,35 @@ namespace Pacto.Game
                 G.Capture("mazo");
                 StartBattle();
             }
+        }
+    }
+
+    /// <summary>Modo a dos: pantalla intermedia para que J1 no vea lo que elige J2 (y al revés).</summary>
+    public sealed class HandoffScreen : GameScreen
+    {
+        readonly Session _s;
+        Button _ok;
+        float _time;
+
+        public HandoffScreen(Session s) { _s = s; }
+
+        public override void Enter()
+        {
+            Gfx.Spr(Root, Art.Get("bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
+            Gfx.Rect(Root, 0, 0, D.W, D.H, new Color(0.04f, 0.02f, 0.08f, 0.75f), 1);
+            new Txt(Root, "TURNO DE J2", D.W / 2, 150, 3, D.C("ff9a9a"), Align.Center, 20, false, 0, true, D.C("2a0808"));
+            new Txt(Root, "PASA EL ORDENADOR A J2. J1, ¡NO MIRES!", D.W / 2, 200, 1, D.White, Align.Center, 20, false, 240, true);
+            var ld = _s.M.P(Team.Enemy).Leader;
+            if (ld.HasValue) Gfx.Spr(Root, Art.Get("l_" + ld.Value), D.W / 2, 260, 20, 2, "lider");
+            new Txt(Root, "EN COMBATE, J2 USA SU PODER CON LA TECLA P", D.W / 2, 310, 1, D.Gold, Align.Center, 20, false, 240, true);
+            _ok = new Button(Root, "ESTOY LISTO", D.W / 2, 370, 150, 30, "rojo", 300, 1) { Hotkey = K.Enter };
+            G.Sfx.Play(Snd.Whoosh);
+        }
+
+        public override void Tick(float dt)
+        {
+            _time += dt;
+            if (_ok.Tick(G, dt)) G.Go(new DraftScreen(_s, Team.Enemy));
         }
     }
 }

@@ -71,7 +71,41 @@ namespace Pacto.Core
         }
 
         /// <summary>Elige una opción de la oferta actual. Devuelve la carta y, si hace falta, el hueco a sustituir.</summary>
-        public static CardId Choose(Match m, Team t, Difficulty diff, Rng rng, out int replace)
+        public static CardId Choose(Match m, Team t, Difficulty diff, Rng rng, out int replace) => Choose(m, t, diff, rng, null, out replace);
+
+        /// <summary>
+        /// Personalidad de la IA según su líder: prefiere cartas de la facción del líder y un estilo de juego
+        /// (Bruno ataca, Ayla y Sol aguantan, Nerea y Kael disparan y lanzan hechizos, Vex llena el campo).
+        /// </summary>
+        public static float StyleBonus(LeaderId? leader, CardId id)
+        {
+            if (!leader.HasValue) return 0;
+            var d = Cards.Get(id);
+            var ld = Atlas.Leader(leader.Value);
+            float b = d.Faction == ld.Faction ? 3.5f : 0;
+            switch (leader.Value)
+            {
+                case LeaderId.Bruno: if (d.Role == Role.Luchador || d.Role == Role.Asesino) b += 2; break;
+                case LeaderId.Ayla: if (d.Role == Role.Tanque) b += 2; break;
+                case LeaderId.Sol: if (d.Role == Role.Tanque || d.Role == Role.Apoyo) b += 2; break;
+                case LeaderId.Nerea: if (d.IsSpell || d.Role == Role.Mago) b += 2; break;
+                case LeaderId.Vex: if (d.Count > 1) b += 2.5f; break;
+                case LeaderId.Tormenta: if (d.Role == Role.Tirador || d.Role == Role.Mago) b += 2; break;
+            }
+            return b;
+        }
+
+        public static string StyleName(LeaderId id) => id switch
+        {
+            LeaderId.Bruno => "AGRESIVO",
+            LeaderId.Ayla => "MURALLA",
+            LeaderId.Sol => "RESISTENTE",
+            LeaderId.Nerea => "CONTROL",
+            LeaderId.Vex => "ENJAMBRE",
+            _ => "ARTILLERÍA",
+        };
+
+        public static CardId Choose(Match m, Team t, Difficulty diff, Rng rng, LeaderId? style, out int replace)
         {
             var p = m.P(t);
             float noise = diff == Difficulty.Facil ? 9f : diff == Difficulty.Normal ? 4f : 1f;
@@ -80,7 +114,7 @@ namespace Pacto.Core
             replace = -1;
             foreach (var id in p.Offer)
             {
-                float s = Score(p.Loadout, id, out int r) + rng.Range(-noise, noise);
+                float s = Score(p.Loadout, id, out int r) + StyleBonus(style, id) + rng.Range(-noise, noise);
                 if (s > best) { best = s; pick = id; replace = r; }
             }
             if (m.NeedsReplace(t, pick) && replace < 0) replace = 0;
@@ -88,7 +122,7 @@ namespace Pacto.Core
         }
 
         /// <summary>Hace todas las elecciones que le queden a ese jugador esta ronda.</summary>
-        public static void DraftAll(Match m, Team t, Difficulty diff, Rng rng)
+        public static void DraftAll(Match m, Team t, Difficulty diff, Rng rng, LeaderId? style = null)
         {
             int guard = 0;
             while (!m.DraftDone(t) && guard++ < 10)
@@ -100,7 +134,7 @@ namespace Pacto.Core
                     foreach (var id in m.P(t).Offer) top = Math.Max(top, Score(m.P(t).Loadout, id, out _));
                     if (top < 4) m.Reroll(t);
                 }
-                var pick = Choose(m, t, diff, rng, out int rep);
+                var pick = Choose(m, t, diff, rng, style, out int rep);
                 m.Pick(t, pick, rep, out _);
             }
         }

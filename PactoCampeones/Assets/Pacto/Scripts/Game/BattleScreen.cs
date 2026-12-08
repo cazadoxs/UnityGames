@@ -32,7 +32,7 @@ namespace Pacto.Game
             Root = Gfx.Group(parent, "u_" + u.Card);
             Root.position = D.P(at);
             Shadow = Gfx.Spr(Root, Art.Get("ui_sombra"), 0, 0, 50, 1, "sombra", true);
-            var tc = D.TeamColor(u.Team);
+            var tc = D.TeamColor(BattleScreen.VT(u.Team));
             // aro del color del equipo bajo los pies: se distingue de un vistazo quién es quién
             Shadow.color = new Color(tc.r, tc.g, tc.b, 0.55f);
             _foot = Gfx.Spr(Root, Art.Get("ui_sombra"), 0, -1, 49, 1, "sombra_oscura", true);
@@ -40,8 +40,8 @@ namespace Pacto.Game
             _foot.color = new Color(0, 0, 0, 0.45f);
 
             Body = Gfx.Group(Root, "cuerpo", 0, 0, true);
-            Spr = Gfx.Spr(Body, Art.UnitFrame(u.Card, u.Team, 0), 0, 0, 200, 1, "spr", true);
-            White = Gfx.Spr(Body, Art.UnitFrame(u.Card, u.Team, 0, true), 0, 0, 201, 1, "blanco", true);
+            Spr = Gfx.Spr(Body, Art.UnitFrame(u.Card, BattleScreen.VT(u.Team), 0), 0, 0, 200, 1, "spr", true);
+            White = Gfx.Spr(Body, Art.UnitFrame(u.Card, BattleScreen.VT(u.Team), 0, true), 0, 0, 201, 1, "blanco", true);
             _faceLeft = u.Id % 2 == 1;
             _flying = u.Card == CardId.Murcielagos;
             White.color = Color.clear;
@@ -57,7 +57,7 @@ namespace Pacto.Game
             _bars = Gfx.Group(Root, "barras", 0, BarY, true);
             HpBg = Gfx.Rect(_bars, -BarW / 2 - 1, -1, BarW + 2, 6, D.C("181425", 0.95f), 950, true, "hp_fondo");
             HpTrail = Gfx.Rect(_bars, -BarW / 2, 0, BarW, 3, D.C("fff0e0"), 951, true, "hp_estela");
-            HpFill = Gfx.Rect(_bars, -BarW / 2, 0, BarW, 3, u.Team == Team.Player ? D.C("52d86a") : D.C("ff4f4f"), 952, true, "hp");
+            HpFill = Gfx.Rect(_bars, -BarW / 2, 0, BarW, 3, BattleScreen.VT(u.Team) == Team.Player ? D.C("52d86a") : D.C("ff4f4f"), 952, true, "hp");
             ShieldFill = Gfx.Rect(_bars, -BarW / 2, 0, BarW, 1, D.C("e8f4ff"), 953, true, "escudo");
             ManaFill = Gfx.Rect(_bars, -BarW / 2, 4, BarW, 1, D.C("5ad0ff"), 952, true, "mana");
             if (u.ManaMax <= 0) HpBg.transform.localScale = new Vector3(BarW + 2, 5, 1);
@@ -126,8 +126,8 @@ namespace Pacto.Game
             if (frame != _frame)
             {
                 _frame = frame;
-                Spr.sprite = Art.UnitFrame(U.Card, U.Team, frame);
-                White.sprite = Art.UnitFrame(U.Card, U.Team, frame, true);
+                Spr.sprite = Art.UnitFrame(U.Card, BattleScreen.VT(U.Team), frame);
+                White.sprite = Art.UnitFrame(U.Card, BattleScreen.VT(U.Team), frame, true);
             }
             if (Flash > 0) { Flash -= dt; off.x += Random.value < 0.5f ? -1 : 1; }
             Body.localPosition = D.L(off.x, off.y - hop);
@@ -196,11 +196,88 @@ namespace Pacto.Game
     }
 
     /// <summary>
+    /// Botón del poder del líder: el retrato se va cargando durante los primeros segundos, late cuando está listo
+    /// y se apaga al usarlo (una vez por combate). El del rival es solo un indicador, salvo en el modo a dos.
+    /// </summary>
+    sealed class PowerBtn
+    {
+        readonly Transform _root;
+        readonly SpriteRenderer _face, _cover, _glow, _ring;
+        readonly Txt _state, _key;
+        readonly Team _t;
+        readonly float _size;
+        readonly bool _clickable;
+        readonly K? _hotkey;
+        bool _pending, _fired, _wasReady;
+
+        public PowerBtn(Transform parent, Team t, LeaderId id, float x, float y, float size, int order, bool clickable, K? hotkey)
+        {
+            _t = t;
+            _size = size;
+            _clickable = clickable;
+            _hotkey = hotkey;
+            var ld = Atlas.Leader(id);
+            _root = Gfx.Group(parent, "poder_" + ld.Name, x, y);
+            _glow = Gfx.Sized(_root, Art.Glow, 0, 0, size * 2.2f, size * 2.2f, order, true, "brillo");
+            _glow.sharedMaterial = Art.Additive;
+            var fc = D.FactionColor(ld.Faction);
+            _glow.color = new Color(fc.r, fc.g, fc.b, 0);
+            Gfx.Nine(_root, Art.PanelDark, 0, 0, size + 6, size + 6, order + 1, true, "marco");
+            _face = Gfx.Spr(_root, Art.Get("l_" + id), 0, 0, order + 2, size / 32f, "retrato", true);
+            _cover = Gfx.Rect(_root, -size / 2, -size / 2, size, size, D.C("0a0614", 0.7f), order + 3, true, "carga");
+            _ring = Gfx.Sized(_root, Art.Get("fx_anillo"), 0, 0, size + 10, size + 10, order + 4, true, "aro");
+            _ring.sharedMaterial = Art.Additive;
+            _ring.color = Color.clear;
+            _state = new Txt(_root, "", 0, size / 2 + 6, 1, D.Gold, Align.Center, order + 5, true, 0, true);
+            if (hotkey.HasValue && clickable) _key = new Txt(_root, hotkey.Value.ToString(), size / 2 + 1, -size / 2 - 2, 1, D.White, Align.Center, order + 6, true, 0, true);
+        }
+
+        public void SetPending() => _pending = true;
+        public void Fired() { _fired = true; _pending = false; }
+
+        /// <summary>Actualiza el aspecto; devuelve true si el jugador lo ha pulsado.</summary>
+        public bool Tick(GameRoot g, Battle b, float time)
+        {
+            bool used = b.PowerUsed[(int)_t] || _fired;
+            float charge = Mathf.Clamp01(b.Time / Battle.PowerReady);
+            bool ready = !used && !_pending && b.CanPower(_t);
+            // tapa oscura que baja según se carga
+            float h = used ? _size : _size * (1 - charge);
+            _cover.enabled = h > 0.5f;
+            _cover.transform.localScale = new Vector3(_size, Mathf.Max(1, h), 1);
+            _cover.transform.localPosition = D.L(0, -_size / 2 + h / 2);
+            _cover.color = used ? D.C("0a0614", 0.75f) : D.C("0a0614", 0.6f);
+            _face.color = used ? new Color(0.45f, 0.45f, 0.5f) : Color.white;
+            var gc = _glow.color;
+            gc.a = ready ? 0.45f + 0.3f * Mathf.Sin(time * 6) : 0;
+            _glow.color = gc;
+            float s = ready ? 1 + 0.06f * Mathf.Abs(Mathf.Sin(time * 4)) : 1;
+            _root.localScale = new Vector3(s, s, 1);
+            _ring.color = ready ? D.C("ffe080", 0.5f + 0.4f * Mathf.Sin(time * 6)) : Color.clear;
+            string st = used ? "USADO" : _pending ? "..." : ready ? ((int)(time * 3) % 2 == 0 ? "¡LISTO!" : "") : "";
+            if (_state.Text != st) _state.Set(st);
+            _state.SetColor(used ? D.Grey : D.Gold);
+            if (ready && !_wasReady) g.Sfx.Play(Snd.Sparkle, 0.5f);
+            _wasReady = ready;
+            if (_key != null) _key.SetAlpha(ready ? 1 : 0.4f);
+
+            if (!_clickable || !ready || g.Transitioning) return false;
+            var c = Gfx.Pos(_root);
+            var m = g.Mouse;
+            bool hover = Mathf.Abs(m.x - c.x) <= _size / 2 + 3 && Mathf.Abs(m.y - c.y) <= _size / 2 + 3;
+            bool clicked = (hover && g.Click) || (_hotkey.HasValue && InputX.Down(_hotkey.Value));
+            if (clicked && hover) g.ConsumeClick();
+            return clicked;
+        }
+    }
+
+    /// <summary>
     /// El combate automático en vertical: tu ejército abajo, el rival arriba. La simulación del núcleo
     /// avanza a pasos fijos y esta pantalla la dibuja con interpolación, efectos y sonido.
     /// </summary>
     public sealed class BattleScreen : GameScreen
     {
+        readonly Session _s;
         readonly Match _m;
         Battle _b;
         readonly Dictionary<int, UView> _views = new Dictionary<int, UView>();
@@ -213,38 +290,65 @@ namespace Pacto.Game
         SpriteRenderer _furyTop, _furyBottom;
         Hearts _myHearts, _rivalHearts;
         Button _speedBtn;
+        PowerBtn _myPower, _rivalPower;
+        float _pause, _ambient, _netWait;
+        int _step;
+        Txt _netTxt;
+        bool _netLost;
 
-        public BattleScreen(Match m) { _m = m; }
+        public BattleScreen(Session s) { _s = s; _m = s.M; }
 
         // ---------------------------------------------------------------- mapeo del campo
         /// <summary>X de la simulación es el eje entre bases (tu base abajo); Y es el ancho del campo.</summary>
-        public static Vector2 S(Vec2 p) => new Vector2(135 + p.Y * 22, 224 - p.X * 22);
+        /// <summary>En red, el invitado juega con el bando de arriba: se le da la vuelta al campo para que vea su ejército abajo.</summary>
+        public static bool Flip;
+        /// <summary>Bando de quien mira la pantalla.</summary>
+        public static Team Mine = Team.Player;
+        /// <summary>Bando "visual": el tuyo se dibuja siempre como el de abajo (azul, de espaldas).</summary>
+        public static Team VT(Team t) => t == Mine ? Team.Player : Team.Enemy;
+        public static Vector2 S(Vec2 p) => Flip ? new Vector2(135 - p.Y * 22, 224 + p.X * 22) : new Vector2(135 + p.Y * 22, 224 - p.X * 22);
         public static int Order(float sy) => 100 + Mathf.Clamp(Mathf.RoundToInt(sy), 0, 480);
         const float ChestH = 10;
 
         public override void Enter()
         {
             G.Sfx.Music("battle");
+            Mine = _s.Me;
+            Flip = _s.Me == Team.Enemy;
             _b = _m.StartBattle();
-            _speed = G.FastBattles ? 2 : 1;
+            _s.Net?.BeginBattle(_m.Round);
+            _speed = _s.Mode == Mode.Red ? 1 : G.FastBattles ? 2 : 1;
 
-            Gfx.Spr(Root, Art.Get("bg_arena"), D.W / 2, D.H / 2, 0, 1, "fondo");
+            Gfx.Spr(Root, Art.Get("bg_arena_" + _m.Map), D.W / 2, D.H / 2, 0, 1, "fondo");
             _furyTop = Gfx.Rect(Root, 0, 26, D.W, 22, Color.clear, 49, false, "furia");
             _furyBottom = Gfx.Rect(Root, 0, 404, D.W, 22, Color.clear, 49, false, "furia");
 
-            // marcador superior: el rival
-            var rv = _m.P(Team.Enemy);
-            new Txt(Root, rv.Name, 6, 8, 1, D.C("ff9a9a"), Align.Left, 1005);
+            // marcador superior: el rival (con su líder)
+            var rivalT = _s.Rival;
+            var rv = _m.P(rivalT);
+            bool hotseat = _s.Mode == Mode.Local;
+            float nameX = 6;
+            if (rv.Leader.HasValue)
+            {
+                _rivalPower = new PowerBtn(Root, rivalT, rv.Leader.Value, 20, 24, 28, 1010, hotseat, hotseat ? K.P : (K?)null);
+                nameX = 40;
+            }
+            new Txt(Root, _s.Label(rivalT), nameX, 8, 1, D.C("ff9a9a"), Align.Left, 1005);
             _rivalHearts = new Hearts(Root, D.W - 10, 9, Match.StartLives, 1006, true);
             _rivalHearts.Set(rv.Lives);
             new Txt(Root, "RONDA " + _m.Round, D.W / 2, 19, 1, D.Gold, Align.Center, 1005);
+            new Txt(Root, Atlas.Map(_m.Map).Name, D.W / 2, 29, 1, D.C("d8ccf4", 0.8f), Align.Center, 1005);
 
             // marcador inferior: tú
-            new Txt(Root, "TÚ", 6, 438, 1, D.Cyan, Align.Left, 1005);
+            var me = _m.P(_s.Me);
+            new Txt(Root, _s.Label(_s.Me), 6, 438, 1, D.Cyan, Align.Left, 1005);
             _myHearts = new Hearts(Root, 10, 452, Match.StartLives, 1006);
-            _myHearts.Set(_m.P(Team.Player).Lives);
-            _timer = new Txt(Root, "0:45", D.W / 2, 452, 2, D.White, Align.Center, 1005);
-            _speedBtn = new Button(Root, _speed > 1 ? "X2" : "X1", D.W - 30, 452, 44, 22, "morado", 1100) { Hotkey = K.Space };
+            _myHearts.Set(me.Lives);
+            if (me.Leader.HasValue) _myPower = new PowerBtn(Root, _s.Me, me.Leader.Value, D.W / 2, 450, 34, 1010, true, K.Q);
+            _timer = new Txt(Root, "0:45", 200, 452, 2, D.White, Align.Center, 1005);
+            _speedBtn = new Button(Root, _speed > 1 ? "X2" : "X1", 248, 452, 36, 22, "morado", 1100) { Hotkey = K.Space };
+            if (_s.Mode == Mode.Red) _speedBtn.SetActive(false);
+            _netTxt = new Txt(Root, "", D.W / 2, 400, 1, D.C("ffd080"), Align.Center, 1300, false, 0, true);
 
             foreach (var u in _b.Units)
                 _views[u.Id] = new UView(Root, u, S(u.Pos));
@@ -256,8 +360,8 @@ namespace Pacto.Game
         IEnumerator Intro()
         {
             var vs = Gfx.Group(Root, "vs");
-            var top = Side(vs, Team.Enemy);
-            var bottom = Side(vs, Team.Player);
+            var top = Side(vs, _s.Rival);
+            var bottom = Side(vs, _s.Me);
             var vsTxt = new Txt(vs, "VS", D.W / 2, 240, 4, D.Gold, Align.Center, 2105, true, 0, false, D.C("3a1a08"));
             var glow = Gfx.Sized(vs, Art.Glow, D.W / 2, 240, 120, 120, 2104);
             glow.sharedMaterial = Art.Additive;
@@ -316,16 +420,24 @@ namespace Pacto.Game
             G.Sfx.Play(Snd.Drop, 0.7f, 0.02f);
             G.Fx.Burst(p, 8, Pfx.Dust);
             G.Shake(0.08f, uv.U.Def.Role == Role.Tanque ? 2 : 1);
-            Run(Tw.Pulse(Root, Art.Get("fx_anillo"), p, D.TeamColor(uv.U.Team), 8, 40, 0.4f, 60, true, 0, 0.4f));
+            Run(Tw.Pulse(Root, Art.Get("fx_anillo"), p, D.TeamColor(VT(uv.U.Team)), 8, 40, 0.4f, 60, true, 0, 0.4f));
         }
 
         Transform Side(Transform parent, Team t, int _ = 0)
         {
-            var g = Gfx.Group(parent, "lado", D.W / 2, t == Team.Enemy ? -80 : D.H + 80);
+            bool mine = t == _s.Me;
+            var g = Gfx.Group(parent, "lado", D.W / 2, mine ? D.H + 80 : -80);
             var p = Gfx.Nine(g, Art.Panel, 0, 0, 258, 120, 2100, true);
-            p.color = t == Team.Player ? D.C("9ac8ff") : D.C("ffa0a0");
+            p.color = mine ? D.C("9ac8ff") : D.C("ffa0a0");
             var ps = _m.P(t);
-            new Txt(g, t == Team.Player ? "TÚ" : ps.Name, 0, -48, 1, t == Team.Player ? D.Cyan : D.C("ff9a9a"), Align.Center, 2103, true, 0, true);
+            string title = _s.Label(t);
+            if (ps.Leader.HasValue)
+            {
+                var ld = Atlas.Leader(ps.Leader.Value);
+                title += " - " + ld.Name.ToUpperInvariant();
+                Gfx.Spr(g, Art.Get("l_" + ld.Id), -110, -46, 2104, 1, "lider", true);
+            }
+            new Txt(g, title, 0, -48, 1, mine ? D.Cyan : D.C("ff9a9a"), Align.Center, 2103, true, 0, true);
             int i = 0;
             foreach (var s in ps.Loadout.Slots)
             {
@@ -353,14 +465,53 @@ namespace Pacto.Game
                 G.FastBattles = _speed > 1;
                 _speedBtn.SetText(_speed > 1 ? "X2" : "X1");
             }
+            Ambient(dt);
 
-            if (_running && !_ended)
+            // poderes: el tuyo con su botón (o Q); en el modo a dos, el de arriba con P
+            if (_myPower != null && _myPower.Tick(G, _b, _time) && _running) UsePower(_s.Me);
+            if (_rivalPower != null && _rivalPower.Tick(G, _b, _time) && _running && _s.Mode == Mode.Local) UsePower(_s.Rival);
+
+            var net = _s.Net;
+            if (net != null)
+            {
+                net.Poll();
+                if (net.Closed && !_netLost && !_ended)
+                {
+                    _netLost = true;
+                    _running = false;
+                    Run(Banner.Show(Root, "SIN CONEXIÓN", "rojo", 224, 2.5f, 2, (net.Error ?? "EL RIVAL SE HA IDO").ToUpperInvariant()));
+                    Run(BackToMenu(3f));
+                }
+            }
+
+            if (_pause > 0)
+            {
+                // tras la franja del poder, se muestra lo que provocó (daño, rayos...)
+                _pause -= dt;
+                if (_pause <= 0) Events();
+            }
+            else if (_running && !_ended)
             {
                 _acc += dt * _speed;
                 int guard = 0;
-                while (_acc >= Battle.Dt && guard++ < 8)
+                bool stalled = false;
+                while (_acc >= Battle.Dt && guard++ < 8 && _pause <= 0)
                 {
+                    bool pPlayer = false, pEnemy = false;
+                    if (net != null)
+                    {
+                        if (!net.TryStep(_step, out bool mine, out bool theirs)) { stalled = true; break; }
+                        pPlayer = _s.Me == Team.Player ? mine : theirs;
+                        pEnemy = _s.Me == Team.Player ? theirs : mine;
+                    }
+                    else if (_s.Mode == Mode.Clasificatoria && _b.CanPower(_s.Rival) && PowerAI.ShouldUse(_b, _s.Rival))
+                        pEnemy = true;
+                    // mismo orden en todos los ordenadores: primero el de abajo, luego el de arriba
+                    if (pPlayer) _b.QueuePower(Team.Player);
+                    if (pEnemy) _b.QueuePower(Team.Enemy);
+
                     _acc -= Battle.Dt;
+                    _step++;
                     foreach (var v in _views.Values) v.Prev = v.Cur;
                     foreach (var k in new List<int>(_proj.Keys)) { var p = _proj[k]; p.prev = p.cur; _proj[k] = p; }
                     _b.Step();
@@ -370,6 +521,13 @@ namespace Pacto.Game
                     Events();
                     if (_ended) break;
                 }
+                if (stalled)
+                {
+                    _acc = Mathf.Min(_acc, Battle.Dt);
+                    _netWait += dt;
+                    if (_netWait > 0.5f) _netTxt.Set("ESPERANDO AL RIVAL...");
+                }
+                else if (_netWait > 0) { _netWait = 0; _netTxt.Set(""); }
                 if (G.AutoPlay && !_shot && _b.Time > 7) { _shot = true; G.Capture("batalla_r" + _m.Round); }
             }
 
@@ -456,6 +614,13 @@ namespace Pacto.Game
                     case BEv.Explode: OnExplode(e); break;
                     case BEv.Shield: OnShield(e); break;
                     case BEv.Fury: OnFury(); break;
+                    case BEv.Power:
+                        OnPower(e);
+                        _ev++;
+                        return;   // el resto de eventos de este paso, cuando acabe la franja
+                    case BEv.Lightning: Run(Lightning(e)); break;
+                    case BEv.HazardWarn: Run(GeyserWarn(S(e.Pos), e.Duration, e.Radius)); break;
+                    case BEv.HazardHit: OnGeyser(e); break;
                     case BEv.End:
                         _ended = true;
                         _ev++;
@@ -528,6 +693,7 @@ namespace Pacto.Game
             switch (e.Proj)
             {
                 case ProjKind.Fireball:
+                    Run(Tw.Anim(Root, "fx_explosion", 7, at, 18, 907, e.Radius * 22 * 2 / 36f));
                     G.Fx.Burst(at, 26, Pfx.Fire.Faster(2f));
                     G.Fx.Burst(at, 8, Pfx.Smoke);
                     G.Fx.Burst(at, 12, Pfx.Sparks);
@@ -541,7 +707,10 @@ namespace Pacto.Game
                 case ProjKind.IceShard:
                 case ProjKind.FrostArrow: G.Fx.Burst(at, 6, Pfx.Ice); break;
                 case ProjKind.Leaf: G.Fx.Burst(at, 4, Pfx.Leaves); break;
-                case ProjKind.Shadow: G.Fx.Burst(at, 6, Pfx.Shadow); break;
+                case ProjKind.Shadow:
+                    G.Fx.Burst(at, 6, Pfx.Shadow);
+                    Run(Tw.Anim(Root, "fx_explosion_sombra", 7, at, 22, 907, 0.5f, true));
+                    break;
                 default: G.Fx.Burst(at, 4, Pfx.Sparks); break;
             }
         }
@@ -558,7 +727,12 @@ namespace Pacto.Game
                 G.Fx.Burst(p, 4, Pfx.Sparks.With(Color.white, D.C("80c0ff", 0)));
                 G.Sfx.Play(Snd.Shield, 0.3f, 0.08f);
             }
-            else G.Fx.Burst(p, e.Big ? 8 : 3, Pfx.Sparks);
+            else
+            {
+                G.Fx.Burst(p, e.Big ? 8 : 3, Pfx.Sparks);
+                if (e.Big || Random.value < 0.35f)
+                    Run(Tw.Anim(Root, "fx_impacto", 4, p + Random.insideUnitCircle * 3, 26, 906, e.Big ? 2 : 1, true, null, null, Random.value < 0.5f));
+            }
             if (e.Big)
             {
                 G.Fx.Burst(p, 1, Pfx.Glow(D.C("fff0c0", 0.8f)));
@@ -569,7 +743,7 @@ namespace Pacto.Game
             else G.Sfx.Play(Snd.Hit, 0.45f, 0.035f);
             if (e.Amount > 0 && (e.Big || Random.value < 0.6f))
             {
-                var c = absorbed ? D.C("bfe6ff") : e.Big ? D.C("ffcf40") : t.U.Team == Team.Player ? D.C("ff9a9a") : Color.white;
+                var c = absorbed ? D.C("bfe6ff") : e.Big ? D.C("ffcf40") : VT(t.U.Team) == Team.Player ? D.C("ff9a9a") : Color.white;
                 Run(Tw.Pop(Root, e.Amount.ToString(), t.Head + new Vector2(Random.Range(-6, 6), 0), 1, c, 0.7f, Random.Range(-6, 6)));
             }
         }
@@ -793,6 +967,7 @@ namespace Pacto.Game
             var at = S(e.Pos);
             if (e.Card == CardId.BombaHielo)
             {
+                Run(Tw.Anim(Root, "fx_estallido_hielo", 7, at + new Vector2(0, -8), 16, 907, e.Radius * 22 * 2.2f / 36f, true));
                 G.Fx.Burst(at + new Vector2(0, -6), 30, Pfx.Ice.Faster(2.2f));
                 G.Fx.Burst(at, 20, Pfx.Snow.Faster(3));
                 G.Fx.Ring(at + new Vector2(0, -4), 20, 14, Pfx.Ice);
@@ -805,6 +980,7 @@ namespace Pacto.Game
                 G.HitStop(0.06f);
                 return;
             }
+            Run(Tw.Anim(Root, "fx_explosion", 7, at + new Vector2(0, -10), 16, 907, e.Radius * 22 * 2.2f / 36f));
             G.Fx.Burst(at + new Vector2(0, -6), 34, Pfx.Fire.Faster(2.5f));
             G.Fx.Burst(at, 12, Pfx.Smoke);
             G.Fx.Burst(at, 20, Pfx.Sparks);
@@ -826,6 +1002,7 @@ namespace Pacto.Game
             var p = t.Chest;
             G.Fx.Burst(p, 10, Pfx.Smoke);
             G.Fx.Burst(p, 6, Pfx.Sparks);
+            Run(Tw.Anim(Root, "fx_puf", 5, p, 14, 907, 1.5f));
             if (t.U.Def.Faction == Faction.Sombra) G.Fx.Burst(p, 8, Pfx.Shadow);
             Run(Tw.Pulse(Root, Art.Get("i_calavera"), t.Head, Color.white, 11, 11, 0.9f, 1100, false));
             G.Sfx.Play(Snd.Death, 0.7f, 0.05f);
@@ -852,6 +1029,7 @@ namespace Pacto.Game
             var at = S(e.Pos);
             if (e.Card == CardId.GolemHielo)
             {
+                Run(Tw.Anim(Root, "fx_estallido_hielo", 7, at + new Vector2(0, -8), 16, 907, e.Radius * 22 * 2 / 36f, true));
                 G.Fx.Ring(at + new Vector2(0, -6), 22, 10, Pfx.Ice.Faster(1.4f));
                 G.Fx.Burst(at, 14, Pfx.Snow.Faster(3));
                 Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("90e0ff"), 10, e.Radius * 22 * 2.4f, 0.5f, 880, true, 0, 0.5f));
@@ -862,6 +1040,7 @@ namespace Pacto.Game
             }
             else
             {
+                Run(Tw.Anim(Root, "fx_explosion", 7, at + new Vector2(0, -10), 16, 907, e.Radius * 22 * 2 / 36f));
                 G.Fx.Burst(at + new Vector2(0, -8), 26, Pfx.Fire.Faster(2.2f));
                 G.Fx.Burst(at, 10, Pfx.Smoke);
                 Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("ff7020"), 10, e.Radius * 22 * 2.4f, 0.45f, 880, true, 0, 0.5f));
@@ -894,7 +1073,7 @@ namespace Pacto.Game
 
         IEnumerator SpellCard(BEvent e)
         {
-            var team = (Team)e.Unit;
+            var team = VT((Team)e.Unit);
             // la carta asoma por el lado de quien la juega: la tuya por abajo, la del rival por arriba
             float y0 = team == Team.Player ? D.H + 60 : -60;
             float y1 = team == Team.Player ? 360 : 110;
@@ -938,6 +1117,227 @@ namespace Pacto.Game
             cv.Destroy();
         }
 
+        // ---------------------------------------------------------------- poderes de los líderes
+        void UsePower(Team t)
+        {
+            if (!_b.CanPower(t)) { G.Sfx.Play(Snd.Error, 0.5f); return; }
+            if (_s.Net != null)
+            {
+                // en red se manda al otro ordenador y se aplica en el mismo paso en los dos
+                _s.Net.RequestPower();
+                _myPower?.SetPending();
+            }
+            else _b.QueuePower(t);
+        }
+
+        void OnPower(BEvent e)
+        {
+            var team = (Team)e.Unit;
+            var ld = Atlas.Leader((LeaderId)e.Amount);
+            (team == _s.Me ? _myPower : _rivalPower)?.Fired();
+            _pause = 0.85f;
+            Run(CutIn(team, ld));
+            Run(PowerFx(team, ld, S(e.Pos)));
+        }
+
+        /// <summary>Franja con el retrato del líder que cruza la pantalla mientras la batalla se detiene un instante.</summary>
+        IEnumerator CutIn(Team team, LeaderDef ld)
+        {
+            bool mine = VT(team) == Team.Player;
+            var fc = D.FactionColor(ld.Faction);
+            var g = Gfx.Group(Root, "poder", D.W / 2, 224);
+            var band = Gfx.Rect(g, -D.W / 2 - 10, -26, D.W + 20, 52, D.C("120c20", 0.88f), 2200, true, "franja");
+            Gfx.Rect(g, -D.W / 2 - 10, -28, D.W + 20, 2, fc, 2201, true, "borde");
+            Gfx.Rect(g, -D.W / 2 - 10, 26, D.W + 20, 2, fc, 2201, true, "borde");
+            var glow = Gfx.Sized(g, Art.Glow, mine ? -70 : 70, 0, 120, 90, 2202, true);
+            glow.sharedMaterial = Art.Additive;
+            glow.color = new Color(fc.r, fc.g, fc.b, 0.8f);
+            var face = Gfx.Spr(g, Art.Get("l_" + ld.Id), mine ? -82 : 82, 0, 2203, 2, "retrato", true);
+            face.flipX = !mine;
+            float tx = mine ? -50 : 50;
+            var al = mine ? Align.Left : Align.Right;
+            new Txt(g, (mine ? "TU LÍDER " : "LÍDER RIVAL ") + ld.Name.ToUpperInvariant(), tx, -14, 1, mine ? D.Cyan : D.C("ff9a9a"), al, 2204, true, 0, true);
+            new Txt(g, "¡" + ld.Power.ToUpperInvariant() + "!", tx, 4, 2, D.Gold, al, 2204, true, 0, true, D.C("3a1a08"));
+            G.Sfx.Play(Snd.Spell);
+            G.Sfx.Play(Snd.Whoosh);
+            G.Flash(new Color(fc.r, fc.g, fc.b, 0.35f), 0.25f);
+            float e = 0, dir = mine ? -1 : 1;
+            while (e < 0.85f && g != null)
+            {
+                e += Time.deltaTime;
+                float k = e < 0.2f ? Ease.OutCubic(e / 0.2f) : e > 0.7f ? 1 + Ease.InCubic((e - 0.7f) / 0.15f) : 1;
+                g.position = D.P(D.W / 2 + dir * (1 - k) * D.W, 224);
+                if (Random.value < 0.6f) G.Fx.Emit(new Vector2(Random.Range(0, D.W), 224 + Random.Range(-22, 22)), new Vector2(-dir * 260, 0), Pfx.Glow(new Color(fc.r, fc.g, fc.b, 0.5f)).At(2205));
+                yield return null;
+            }
+            if (g != null) Object.Destroy(g.gameObject);
+        }
+
+        IEnumerator PowerFx(Team team, LeaderDef ld, Vector2 at)
+        {
+            yield return new WaitForSeconds(0.8f);
+            var allies = new List<UView>();
+            var foes = new List<UView>();
+            foreach (var v in _views.Values)
+                if (v.U.Alive) (v.U.Team == team ? allies : foes).Add(v);
+            switch (ld.Id)
+            {
+                case LeaderId.Ayla:
+                {
+                    var rune = Gfx.Spr(Root, Art.Get("fx_runa"), at.x, at.y, 58, 2, "runa");
+                    rune.sharedMaterial = Art.Additive;
+                    rune.color = D.C("80ff70");
+                    Run(Tw.FadeSprite(rune, 1, 0, 1.4f, true));
+                    Run(Tw.Anim(Root, "fx_raices", 5, at + new Vector2(0, -8), 10, Order(at.y) + 6, 2.2f, false, null, new Vector2(0.5f, 0.2f)));
+                    for (int i = 0; i < 6; i++)
+                        Run(Tw.Anim(Root, "fx_raices", 5, at + Random.insideUnitCircle * new Vector2(40, 18), 12, Order(at.y) + 4, 1, false, null, new Vector2(0.5f, 0.2f), i % 2 == 0));
+                    G.Fx.Burst(at, 30, Pfx.Leaves.Faster(2));
+                    G.Fx.Burst(at, 16, Pfx.Dust.Faster(2));
+                    G.Sfx.Play(Snd.Stomp);
+                    G.Sfx.Play(Snd.BigHit, 0.7f);
+                    G.Shake(0.4f, 4);
+                    G.HitStop(0.06f);
+                    break;
+                }
+                case LeaderId.Bruno:
+                    G.Flash(D.C("ff4010", 0.35f), 0.35f);
+                    G.Sfx.Play(Snd.Fury);
+                    G.Sfx.Play(Snd.Fire);
+                    G.Shake(0.3f, 3);
+                    foreach (var a in allies)
+                    {
+                        G.Fx.Ring(a.Feet + new Vector2(0, -4), 12, 10, Pfx.Fire.Faster(1.6f));
+                        Run(Tw.Pulse(Root, Art.Glow, a.Chest, D.C("ff8030", 0.9f), 10, 46, 0.5f, 880));
+                        a.Cheer = 0.6f;
+                    }
+                    break;
+                case LeaderId.Nerea:
+                    G.Flash(D.C("d8f4ff", 0.55f), 0.45f);
+                    G.Sfx.Play(Snd.Ice);
+                    G.Sfx.Play(Snd.Whoosh);
+                    for (int i = 0; i < 90; i++)
+                        G.Fx.Emit(new Vector2(Random.Range(0, D.W), Random.Range(30, 420)), new Vector2(Random.Range(60, 160), Random.Range(30, 90)), Pfx.Snow);
+                    Run(Tw.Anim(Root, "fx_estallido_hielo", 7, at + new Vector2(0, -10), 14, 907, 2.4f, true));
+                    foreach (var f in foes) G.Fx.Burst(f.Chest, 6, Pfx.Ice);
+                    G.Shake(0.35f, 3);
+                    break;
+                case LeaderId.Vex:
+                {
+                    G.Flash(D.C("401070", 0.45f), 0.4f);
+                    G.Sfx.Play(Snd.Summon);
+                    foreach (var a in allies) G.Fx.Burst(a.Feet, 6, Pfx.Shadow);
+                    for (int i = 0; i < 40; i++)
+                        G.Fx.Emit(new Vector2(Random.Range(0, D.W), Random.Range(60, 400)), new Vector2(0, -Random.Range(10, 40)), Pfx.Shadow);
+                    break;
+                }
+                case LeaderId.Sol:
+                    G.Flash(D.C("fff0a0", 0.5f), 0.45f);
+                    G.Sfx.Play(Snd.Heal);
+                    G.Sfx.Play(Snd.Sparkle);
+                    foreach (var a in allies)
+                    {
+                        var col = Gfx.Spr(Root, Art.Get("fx_luz", 0, new Vector2(0.5f, 0)), a.Feet.x, a.Feet.y + 2, Order(a.Feet.y) + 8, 1, "luz");
+                        col.sharedMaterial = Art.Additive;
+                        col.color = D.C("fff4c0");
+                        Run(Tw.FadeSprite(col, 1, 0, 1.1f, true));
+                        G.Fx.Burst(a.Chest, 8, Pfx.Heal);
+                    }
+                    break;
+                case LeaderId.Tormenta:
+                    // los rayos llegan con sus propios eventos; aquí solo se oscurece el cielo
+                    G.Flash(D.C("101030", 0.55f), 0.6f);
+                    G.Sfx.Play(Snd.Whoosh);
+                    break;
+            }
+        }
+
+        IEnumerator Lightning(BEvent e)
+        {
+            yield return new WaitForSeconds(e.Unit * 0.06f);
+            var t = V(e.Target);
+            var at = t != null ? t.Feet : S(e.Pos);
+            Run(Tw.Anim(Root, "fx_rayo", 3, at + new Vector2(0, 2), 16, 1000, 1, true, null, new Vector2(0.5f, 0)));
+            Run(Tw.Pulse(Root, Art.Glow, at + new Vector2(0, -10), D.C("c0e8ff"), 20, 80, 0.3f, 999));
+            G.Fx.Burst(at + new Vector2(0, -8), 14, Pfx.Sparks.With(Color.white, D.C("80c0ff", 0)).Faster(2));
+            G.Fx.Burst(at, 6, Pfx.Smoke);
+            G.Flash(D.C("e0f0ff", 0.4f), 0.12f);
+            G.Sfx.Play(Snd.BigHit);
+            G.Sfx.Play(Snd.Explosion, 0.4f, 0.1f);
+            G.Shake(0.2f, 3);
+        }
+
+        // ---------------------------------------------------------------- arenas
+        IEnumerator GeyserWarn(Vector2 at, float time, float radius)
+        {
+            var warn = Gfx.Spr(Root, Art.Get("fx_circulo"), at.x, at.y, 60, 1, "aviso_geiser");
+            warn.sharedMaterial = Art.Additive;
+            float size = radius * 22 * 2 / 32f;
+            float e = 0;
+            G.Sfx.Play(Snd.Burn, 0.5f);
+            while (e < time && warn != null)
+            {
+                e += Time.deltaTime;
+                float k = Mathf.Clamp01(e / time);
+                warn.transform.localScale = new Vector3(size * (0.5f + 0.5f * k), size * 0.45f * (0.5f + 0.5f * k), 1);
+                warn.color = D.C("ff5010", (int)(e * (6 + k * 12)) % 2 == 0 ? 0.8f : 0.25f);
+                if (Random.value < 0.5f)
+                    G.Fx.Emit(at + new Vector2(Random.Range(-14, 14), Random.Range(-4, 4)), new Vector2(Random.Range(-4, 4), -Random.Range(10, 30)), Pfx.Embers);
+                yield return null;
+            }
+            if (warn != null) Object.Destroy(warn.gameObject);
+        }
+
+        void OnGeyser(BEvent e)
+        {
+            var at = S(e.Pos);
+            Run(Tw.Anim(Root, "fx_geiser", 6, at + new Vector2(0, 4), 12, Order(at.y) + 30, 1.4f, false, null, new Vector2(0.5f, 0)));
+            G.Fx.Burst(at + new Vector2(0, -20), 24, Pfx.Fire.Faster(2.2f));
+            G.Fx.Burst(at, 10, Pfx.Smoke);
+            G.Fx.Burst(at, 12, Pfx.Embers.Faster(2));
+            Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("ff6020"), 10, e.Radius * 22 * 2.4f, 0.45f, 880, true, 0, 0.5f));
+            G.Sfx.Play(Snd.Explosion, 0.8f, 0.05f);
+            G.Shake(0.25f, 3);
+        }
+
+        /// <summary>Ambiente de cada arena: copos, arena, ascuas, fuegos fatuos u hojas.</summary>
+        void Ambient(float dt)
+        {
+            _ambient -= dt;
+            if (_ambient > 0) return;
+            switch (_m.Map)
+            {
+                case MapId.Tundra:
+                    _ambient = 0.05f;
+                    G.Fx.Emit(new Vector2(Random.Range(-20, D.W), -4), new Vector2(Random.Range(4, 16), Random.Range(18, 34)), Pfx.Snow.At(1000));
+                    break;
+                case MapId.Desierto:
+                    _ambient = 0.12f;
+                    G.Fx.Emit(new Vector2(-6, Random.Range(40, 420)), new Vector2(Random.Range(40, 80), Random.Range(-4, 4)), Pfx.Dust.With(D.C("f0d8a0", 0.5f), D.C("e0c080", 0)).At(1000));
+                    break;
+                case MapId.Volcan:
+                    _ambient = 0.08f;
+                    G.Fx.Emit(new Vector2(Random.Range(0, D.W), D.H - 30), new Vector2(Random.Range(-6, 6), -Random.Range(20, 50)), Pfx.Embers.At(1000));
+                    if (Random.value < 0.3f) G.Fx.Emit(new Vector2(Random.Range(0, D.W), -4), new Vector2(Random.Range(-4, 4), Random.Range(8, 16)), Pfx.Smoke.With(D.C("403840", 0.4f), D.C("201820", 0)).At(1000));
+                    break;
+                case MapId.Ciudadela:
+                    _ambient = 0.18f;
+                    G.Fx.Emit(new Vector2(Random.Range(0, D.W), Random.Range(60, 420)), new Vector2(Random.Range(-4, 4), -Random.Range(4, 12)), Pfx.Firefly.With(D.C("80ffb0", 0.8f), D.C("40c080", 0)).At(1000));
+                    break;
+                default:
+                    _ambient = 0.35f;
+                    if (Random.value < 0.5f) G.Fx.Emit(new Vector2(-4, Random.Range(40, 300)), new Vector2(Random.Range(20, 40), Random.Range(4, 14)), Pfx.Leaves.At(1000));
+                    else G.Fx.Emit(new Vector2(Random.Range(0, D.W), Random.Range(60, 420)), Random.insideUnitCircle * 4, Pfx.Firefly.At(1000));
+                    break;
+            }
+        }
+
+        IEnumerator BackToMenu(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            _s.Net?.Dispose();
+            G.Go(new TitleScreen());
+        }
+
         // ---------------------------------------------------------------- final de la ronda
         IEnumerator EndSequence()
         {
@@ -946,25 +1346,38 @@ namespace Pacto.Game
             yield return new WaitForSeconds(0.6f);
             foreach (var kv in _proj) Object.Destroy(kv.Value.sr.gameObject);
             _proj.Clear();
-            int beforeMe = _m.P(Team.Player).Lives, beforeRival = _m.P(Team.Enemy).Lives;
+            var meT = _s.Me;
+            var rivalT = _s.Rival;
+            int beforeMe = _m.P(meT).Lives, beforeRival = _m.P(rivalT).Lives;
             var loss = _m.ApplyResult();
+            int lossMe = loss[(int)meT], lossRival = loss[(int)rivalT];
 
             string title, color, sub;
-            if (winner == Team.Player)
+            if (winner.HasValue)
+                foreach (var v in _views.Values) if (v.U.Alive && v.U.Team == winner.Value) v.Cheer = 1.2f;
+            if (_s.Mode == Mode.Local && winner.HasValue)
             {
-                title = "¡RONDA GANADA!"; color = "oro";
-                sub = loss[1] >= 2 ? "¡APLASTANTE! EL RIVAL PIERDE 2 VIDAS" : "EL RIVAL PIERDE 1 VIDA";
+                // a dos en el mismo ordenador: no hay "tú", hay J1 y J2
+                int l = loss[(int)winner.Value.Other()];
+                title = "¡GANA " + _s.Label(winner.Value) + "!"; color = winner.Value == Team.Player ? "azul" : "rojo";
+                sub = _s.Label(winner.Value.Other()) + (l >= 2 ? " PIERDE 2 VIDAS" : " PIERDE 1 VIDA");
                 G.Sfx.Play(Snd.RoundWin);
-                foreach (var v in _views.Values) if (v.U.Alive && v.U.Team == Team.Player) v.Cheer = 1.2f;
                 for (int i = 0; i < 4; i++)
                     G.Fx.Burst(new Vector2(Random.Range(30, D.W - 30), -6), 18, Pfx.Confetti.With(Col(i), Col(i + 3)).Angles(240, 300));
             }
-            else if (winner == Team.Enemy)
+            else if (winner == meT)
+            {
+                title = "¡RONDA GANADA!"; color = "oro";
+                sub = lossRival >= 2 ? "¡APLASTANTE! EL RIVAL PIERDE 2 VIDAS" : "EL RIVAL PIERDE 1 VIDA";
+                G.Sfx.Play(Snd.RoundWin);
+                for (int i = 0; i < 4; i++)
+                    G.Fx.Burst(new Vector2(Random.Range(30, D.W - 30), -6), 18, Pfx.Confetti.With(Col(i), Col(i + 3)).Angles(240, 300));
+            }
+            else if (winner == rivalT)
             {
                 title = "RONDA PERDIDA"; color = "rojo";
-                sub = loss[0] >= 2 ? "PIERDES 2 VIDAS" : "PIERDES 1 VIDA";
+                sub = lossMe >= 2 ? "PIERDES 2 VIDAS" : "PIERDES 1 VIDA";
                 G.Sfx.Play(Snd.RoundLose);
-                foreach (var v in _views.Values) if (v.U.Alive && v.U.Team == Team.Enemy) v.Cheer = 1.2f;
             }
             else
             {
@@ -975,11 +1388,12 @@ namespace Pacto.Game
             if (G.AutoPlay) G.Capture("fin_r" + _m.Round);
             Run(Banner.Show(Root, title, color, 224, 1.6f, 2, sub));
             yield return new WaitForSeconds(0.9f);
-            for (int i = 0; i < loss[0]; i++) { Run(_myHearts.Break(G, beforeMe - 1 - i)); yield return new WaitForSeconds(0.25f); }
-            for (int i = 0; i < loss[1]; i++) { Run(_rivalHearts.Break(G, beforeRival - 1 - i)); yield return new WaitForSeconds(0.25f); }
+            for (int i = 0; i < lossMe; i++) { Run(_myHearts.Break(G, beforeMe - 1 - i)); yield return new WaitForSeconds(0.25f); }
+            for (int i = 0; i < lossRival; i++) { Run(_rivalHearts.Break(G, beforeRival - 1 - i)); yield return new WaitForSeconds(0.25f); }
             yield return new WaitForSeconds(1.6f);
-            if (_m.Over) G.Go(new ResultScreen(_m));
-            else G.Go(new DraftScreen(_m));
+            if (_netLost) yield break;
+            if (_m.Over) G.Go(new ResultScreen(_s));
+            else G.Go(new DraftScreen(_s, Team.Player));
         }
 
         static Color Col(int i) => Pfx.ConfettiColors[i % Pfx.ConfettiColors.Length];

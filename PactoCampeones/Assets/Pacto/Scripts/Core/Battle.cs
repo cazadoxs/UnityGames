@@ -6,6 +6,7 @@ namespace Pacto.Core
     public enum BEv
     {
         Spawn, Attack, Projectile, Fury, ProjectileEnd, Hit, Heal, Cast, Spell, SpellImpact, Status, Death, Summon, Leap, Explode, Shield, End,
+        Power, HazardWarn, HazardHit, Lightning,
     }
 
     public enum ProjKind { Arrow, Ember, IceShard, Leaf, Shadow, Fireball, FrostArrow, Bolt }
@@ -35,7 +36,7 @@ namespace Pacto.Core
         public Vec2 Pos;
         public float Hp, MaxHp, Atk, AtkSpeed, Range, Speed, Mana;
         public int ManaMax;
-        public float AtkCd, Shield, ShieldT, StunT, SlowT, SlowAmt, HasteT, BurnT, BurnDps, BurnTick, TauntT, RetargetT;
+        public float PowerBuffT, AtkCd, Shield, ShieldT, StunT, SlowT, SlowAmt, HasteT, BurnT, BurnDps, BurnTick, TauntT, RetargetT;
         public float Lifesteal, SlowOnHit, AtkMul = 1;
         public bool Alive = true, Summon, Leaped, Frozen;
         public int Target = -1;
@@ -91,7 +92,18 @@ namespace Pacto.Core
 
     public sealed class Battle
     {
-        public const float Dt = 1f / 30f, MaxTime = 45f, FuryTime = 28f, HalfW = 8f, HalfH = 5.5f;
+        public const float Dt = 1f / 30f, MaxTime = 45f, HalfW = 8f, HalfH = 5.5f, PowerReady = 4f;
+        public readonly float FuryTime;
+        public readonly MapId Map;
+        /// <summary>Líder de cada bando (puede no haber).</summary>
+        public readonly LeaderId?[] Leaders = new LeaderId?[2];
+        public readonly bool[] PowerUsed = new bool[2];
+        readonly bool[] _powerQueued = new bool[2];
+        float _nextGeyser = 6f;
+        readonly List<(Vec2 pos, float at)> _geysers = new List<(Vec2, float)>();
+        /// <summary>Pozos de arenas movedizas (mapa del desierto).</summary>
+        public static readonly Vec2[] Pits = { new Vec2(0, -3f), new Vec2(0, 3f) };
+        public const float PitRadius = 1.2f, GeyserRadius = 1.3f;
         bool _fury;
         /// <summary>A partir de FuryTime todo el daño crece para que la batalla acabe.</summary>
         public float FuryMul => Time < FuryTime ? 1f : 1f + (Time - FuryTime) / 4f;
@@ -108,9 +120,13 @@ namespace Pacto.Core
         public bool Over;
         public Team? Winner;
 
-        public Battle(Loadout player, Loadout enemy, int seed)
+        public Battle(Loadout player, Loadout enemy, int seed, MapId map = MapId.Pradera, LeaderId? playerLeader = null, LeaderId? enemyLeader = null)
         {
             _rng = new Rng(seed);
+            Map = map;
+            FuryTime = map == MapId.Ciudadela ? 18f : 28f;
+            Leaders[0] = playerLeader;
+            Leaders[1] = enemyLeader;
             Deploy(Team.Player, player);
             Deploy(Team.Enemy, enemy);
             // hechizos de inicio
@@ -223,6 +239,9 @@ namespace Pacto.Core
             if (!_fury && Time >= FuryTime) { _fury = true; Emit(new BEvent { Kind = BEv.Fury }); }
             foreach (var s in Spells)
                 if (!s.Fired && Time >= s.At) FireSpell(s);
+            for (int i = 0; i < 2; i++)
+                if (_powerQueued[i]) { _powerQueued[i] = false; FirePower((Team)i); }
+            UpdateHazards();
 
             for (int i = _impacts.Count - 1; i >= 0; i--)
             {
@@ -254,6 +273,7 @@ namespace Pacto.Core
             if (u.ShieldT > 0) { u.ShieldT -= dt; if (u.ShieldT <= 0) u.Shield = 0; }
             if (u.SlowT > 0) { u.SlowT -= dt; if (u.SlowT <= 0) u.SlowAmt = 0; }
             if (u.HasteT > 0) u.HasteT -= dt;
+            if (u.PowerBuffT > 0) { u.PowerBuffT -= dt; if (u.PowerBuffT <= 0) u.AtkMul /= 1.5f; }
             if (u.TauntT > 0) u.TauntT -= dt;
             if (u.BurnT > 0)
             {
@@ -299,6 +319,8 @@ namespace Pacto.Core
             if (dist > u.Range)
             {
                 float sp = u.Speed * (1 - u.SlowAmt);
+                if (Map == MapId.Tundra) sp *= 0.8f;
+                if (Map == MapId.Desierto && InPit(u.Pos)) sp *= 0.5f;
                 var dir = (t.Pos - u.Pos).Normalized;
                 u.Pos = Clamp(u.Pos + dir * (sp * dt));
                 return;
@@ -473,9 +495,9 @@ namespace Pacto.Core
             if (!t.Alive || amount <= 0) return;
             float real = Math.Min(amount, t.MaxHp - t.Hp);
             t.Hp += real;
-            src.Healing += real;
+            if (src != null) src.Healing += real;
             if (real >= 1 && (!quiet || real >= 15))
-                Emit(new BEvent { Kind = BEv.Heal, Unit = src.Id, Target = t.Id, Amount = (int)Math.Round(real), Pos = t.Pos, Big = !quiet });
+                Emit(new BEvent { Kind = BEv.Heal, Unit = src?.Id ?? -1, Target = t.Id, Amount = (int)Math.Round(real), Pos = t.Pos, Big = !quiet });
         }
 
         void Slow(BUnit t, float amt, float time)
@@ -705,6 +727,150 @@ namespace Pacto.Core
                     Stun(e, 0.4f + 0.2f * r.Stars, false);
                 }
                 if (Math.Abs(r.Pos.X) > HalfW + 0.5f) _rollers.RemoveAt(i);
+            }
+        }
+
+        // ------------------------------------------------------------------ mapas
+        public static bool InPit(Vec2 p)
+        {
+            foreach (var c in Pits) if (Vec2.Dist(p, c) < PitRadius) return true;
+            return false;
+        }
+
+        void UpdateHazards()
+        {
+            if (Map != MapId.Volcan) return;
+            if (Time >= _nextGeyser)
+            {
+                _nextGeyser += 6f;
+                for (int k = 0; k < 2; k++)
+                {
+                    // un géiser cerca de donde más se pelea y otro al azar
+                    Vec2 at;
+                    var alive = new List<BUnit>();
+                    foreach (var u in Units) if (u.Alive) alive.Add(u);
+                    if (k == 0 && alive.Count > 0) { var c = _rng.Pick(alive).Pos; at = new Vec2(c.X + _rng.Range(-1f, 1f), c.Y + _rng.Range(-1f, 1f)); }
+                    else at = new Vec2(_rng.Range(-3.5f, 3.5f), _rng.Range(-HalfH + 1, HalfH - 1));
+                    at = Clamp(at);
+                    _geysers.Add((at, Time + 1.2f));
+                    Emit(new BEvent { Kind = BEv.HazardWarn, Pos = at, Radius = GeyserRadius, Duration = 1.2f });
+                }
+            }
+            for (int i = _geysers.Count - 1; i >= 0; i--)
+            {
+                if (Time < _geysers[i].at) continue;
+                var g = _geysers[i].pos;
+                _geysers.RemoveAt(i);
+                Emit(new BEvent { Kind = BEv.HazardHit, Pos = g, Radius = GeyserRadius, Amount = 140 });
+                foreach (var e in Units.ToArray())
+                    if (e.Alive && Vec2.Dist(e.Pos, g) <= GeyserRadius + e.Radius)
+                    {
+                        Damage(null, e, 140, true);
+                        if (e.Alive) Burn(e, 2f, 15);
+                    }
+            }
+        }
+
+        // ------------------------------------------------------------------ poderes de los líderes
+        public bool CanPower(Team t) => Leaders[(int)t].HasValue && !PowerUsed[(int)t] && Time >= PowerReady && !Over;
+
+        /// <summary>Pide usar el poder: se aplica al empezar el siguiente paso (así las partidas en red siguen iguales).</summary>
+        public bool QueuePower(Team t)
+        {
+            if (!CanPower(t)) return false;
+            PowerUsed[(int)t] = true;
+            _powerQueued[(int)t] = true;
+            return true;
+        }
+
+        public int DensestCount(Team victims, float radius)
+        {
+            int best = 0;
+            foreach (var f in AliveOf(victims))
+            {
+                int n = 0;
+                foreach (var g in AliveOf(victims)) if (Vec2.Dist(f.Pos, g.Pos) <= radius) n++;
+                best = Math.Max(best, n);
+            }
+            return best;
+        }
+
+        public bool InRangeOfTarget(BUnit u)
+        {
+            var t = u.Target >= 0 ? Get(u.Target) : null;
+            return t != null && t.Alive && Vec2.Dist(u.Pos, t.Pos) - t.Radius <= u.Range + 0.3f;
+        }
+
+        void FirePower(Team team)
+        {
+            var leader = Leaders[(int)team];
+            if (!leader.HasValue) return;
+            var foes = new List<BUnit>(AliveOf(team.Other()));
+            var allies = new List<BUnit>(AliveOf(team));
+            Vec2 center = foes.Count > 0 ? Densest(foes).Pos : new Vec2(0, 0);
+            Emit(new BEvent { Kind = BEv.Power, Unit = (int)team, Amount = (int)leader.Value, Pos = center });
+            switch (leader.Value)
+            {
+                case LeaderId.Ayla:
+                    foreach (var e in foes)
+                        if (Vec2.Dist(e.Pos, center) <= 3.1f + e.Radius)
+                        {
+                            Damage(null, e, 230, true);
+                            if (e.Alive) Stun(e, 2.5f, false);
+                        }
+                    break;
+                case LeaderId.Bruno:
+                    foreach (var a in allies)
+                    {
+                        a.AtkMul *= 1.5f;
+                        a.HasteT = Math.Max(a.HasteT, 5f);
+                        a.PowerBuffT = 5f;
+                        Emit(new BEvent { Kind = BEv.Status, Target = a.Id, Status = StatusFx.Haste, Duration = 5f, Pos = a.Pos });
+                    }
+                    break;
+                case LeaderId.Nerea:
+                    foreach (var e in foes)
+                    {
+                        Damage(null, e, 115, true);
+                        if (!e.Alive) continue;
+                        Slow(e, 0.6f, 4f);
+                        if (Vec2.Dist(e.Pos, center) <= 2f + e.Radius) Stun(e, 1.5f, true);
+                    }
+                    break;
+                case LeaderId.Vex:
+                {
+                    float x = team == Team.Player ? -2.4f : 2.4f;
+                    var front = allies.Count > 0 ? allies[0].Pos.X : x;
+                    foreach (var a in allies) front = team == Team.Player ? Math.Max(front, a.Pos.X) : Math.Min(front, a.Pos.X);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var sk = MakeUnit(team, CardId.Esqueleto, 2, Clamp(new Vec2(front, (k - 1) * 1.6f + center.Y * 0.3f)), true);
+                        sk.Facing = team == Team.Player ? 1 : -1;
+                    }
+                    break;
+                }
+                case LeaderId.Sol:
+                    foreach (var a in allies)
+                    {
+                        Heal(null, a, a.MaxHp * 0.4f);
+                        a.Shield += a.MaxHp * 0.15f;
+                        a.ShieldT = Math.Max(a.ShieldT, 4f);
+                        Emit(new BEvent { Kind = BEv.Status, Target = a.Id, Status = StatusFx.Blessing, Duration = 1f, Pos = a.Pos });
+                    }
+                    break;
+                case LeaderId.Tormenta:
+                {
+                    foes.Sort((p, q) => (q.Hp).CompareTo(p.Hp));
+                    for (int k = 0; k < 6 && foes.Count > 0; k++)
+                    {
+                        var e = foes[k % foes.Count];
+                        if (!e.Alive) continue;
+                        Emit(new BEvent { Kind = BEv.Lightning, Pos = e.Pos, Target = e.Id, Unit = k });
+                        Damage(null, e, 170, true);
+                        if (e.Alive) Stun(e, 0.6f, false);
+                    }
+                    break;
+                }
             }
         }
 

@@ -90,6 +90,39 @@ namespace Pacto.Game
             set { PlayerPrefs.SetInt("pacto.trofeos", Mathf.Max(0, value)); PlayerPrefs.Save(); }
         }
 
+        /// <summary>Récord de trofeos: desbloquea líderes y arenas para siempre aunque luego bajes.</summary>
+        public int Best
+        {
+            get => Mathf.Max(PlayerPrefs.GetInt("pacto.record", 0), Trophies);
+            set { PlayerPrefs.SetInt("pacto.record", Mathf.Max(Best, value)); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>Líder elegido para jugar.</summary>
+        public LeaderId Leader
+        {
+            get
+            {
+                var l = (LeaderId)Mathf.Clamp(PlayerPrefs.GetInt("pacto.lider", 0), 0, Atlas.Leaders.Length - 1);
+                return Unlocked(l) ? l : LeaderId.Ayla;
+            }
+            set { PlayerPrefs.SetInt("pacto.lider", (int)value); PlayerPrefs.Save(); }
+        }
+
+        public bool Unlocked(LeaderId l) => Best >= Atlas.Leader(l).Unlock;
+
+        /// <summary>Nombre para las partidas en red.</summary>
+        public string PlayerName
+        {
+            get => PlayerPrefs.GetString("pacto.nombre", "Campeón");
+            set { PlayerPrefs.SetString("pacto.nombre", value); PlayerPrefs.Save(); }
+        }
+
+        public string LastIp
+        {
+            get => PlayerPrefs.GetString("pacto.ip", "192.168.1.");
+            set { PlayerPrefs.SetString("pacto.ip", value); PlayerPrefs.Save(); }
+        }
+
         public int Played
         {
             get => PlayerPrefs.GetInt("pacto.partidas", 0);

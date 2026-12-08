@@ -65,6 +65,10 @@ namespace Pacto.Core
         public List<CardId> Offer = new List<CardId>();
         public bool Comeback;          // bonus de remontada activo esta ronda
         public int Wins;
+        /// <summary>Líder elegido (su poder se usa una vez por combate).</summary>
+        public LeaderId? Leader;
+        /// <summary>Generador propio de ofertas: así el orden en que eligen los dos jugadores no cambia lo que sale (clave en red).</summary>
+        public Rng Rng;
     }
 
     public enum PickOutcome { Placed, Upgraded, Replaced, Invalid }
@@ -82,6 +86,8 @@ namespace Pacto.Core
         public readonly Difficulty Difficulty;
         public readonly int Seed;
         public int Round;
+        /// <summary>Arena donde se juega toda la partida.</summary>
+        public MapId Map = MapId.Pradera;
         public Battle Battle { get; private set; }
         public bool Over => Players[0].Lives <= 0 || Players[1].Lives <= 0;
         public Team? Winner => !Over ? (Team?)null : Players[0].Lives > 0 ? Team.Player : Players[1].Lives > 0 ? Team.Enemy : (Team?)null;
@@ -95,6 +101,8 @@ namespace Pacto.Core
             Rng = new Rng(seed);
             Players[0] = new PlayerState { Team = Team.Player, Name = "Tú" };
             Players[1] = new PlayerState { Team = Team.Enemy, Name = rivalName };
+            Players[0].Rng = new Rng(seed * 7 + 1);
+            Players[1].Rng = new Rng(seed * 13 + 5);
         }
 
         // ------------------------------------------------------------------ draft
@@ -136,15 +144,16 @@ namespace Pacto.Core
             var w = RarityWeights();
             int guard = 0;
             // a veces aparece una carta que ya tienes, para poder subirla de estrellas
-            if (p.Loadout.Filled > 0 && Rng.Value() < 0.45f)
+            var rng = p.Rng;
+            if (p.Loadout.Filled > 0 && rng.Value() < 0.45f)
             {
                 var owned = new List<CardId>();
                 foreach (var s in p.Loadout.Slots) if (s != null && s.Stars < Cards.MaxStars) owned.Add(s.Id);
-                if (owned.Count > 0) result.Add(Rng.Pick(owned));
+                if (owned.Count > 0) result.Add(rng.Pick(owned));
             }
             while (result.Count < n && guard++ < 500)
             {
-                int roll = Rng.Range(0, 100);
+                int roll = rng.Range(0, 100);
                 var rar = roll < w[0] ? Rarity.Comun : roll < w[0] + w[1] ? Rarity.Rara : Rarity.Epica;
                 // la remontada garantiza que la opción extra sea al menos rara
                 if (p.Comeback && result.Count == n - 1 && rar == Rarity.Comun) rar = Rarity.Rara;
@@ -152,9 +161,9 @@ namespace Pacto.Core
                 foreach (var id in Cards.Draftable)
                     if (Cards.Get(id).Rarity == rar && !result.Contains(id) && Offerable(p, id)) pool.Add(id);
                 if (pool.Count == 0) continue;
-                result.Add(Rng.Pick(pool));
+                result.Add(rng.Pick(pool));
             }
-            Rng.Shuffle(result);
+            rng.Shuffle(result);
             return result;
         }
 
@@ -212,7 +221,8 @@ namespace Pacto.Core
         // ------------------------------------------------------------------ batalla
         public Battle StartBattle()
         {
-            Battle = new Battle(P(Team.Player).Loadout.Clone(), P(Team.Enemy).Loadout.Clone(), Seed * 977 + Round * 131);
+            Battle = new Battle(P(Team.Player).Loadout.Clone(), P(Team.Enemy).Loadout.Clone(), Seed * 977 + Round * 131, Map,
+                P(Team.Player).Leader, P(Team.Enemy).Leader);
             return Battle;
         }
 

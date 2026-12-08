@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace Pacto.Game
 {
-    public enum K { Esc, Space, Enter, Tab, Q, E, F1, F2, Backspace, Left, Right, One, Two, Three, Four }
+    public enum K { Esc, Space, Enter, Tab, Q, E, F1, F2, Backspace, Left, Right, One, Two, Three, Four, P, Up, Down }
 
     /// <summary>Entrada compatible con el Input Manager clásico y con el paquete Input System.</summary>
     public static class InputX
@@ -36,8 +36,25 @@ namespace Pacto.Game
                 case K.Two: return kb.digit2Key.wasPressedThisFrame;
                 case K.Three: return kb.digit3Key.wasPressedThisFrame;
                 case K.Four: return kb.digit4Key.wasPressedThisFrame;
+                case K.P: return kb.pKey.wasPressedThisFrame;
+                case K.Up: return kb.upArrowKey.wasPressedThisFrame;
+                case K.Down: return kb.downArrowKey.wasPressedThisFrame;
             }
             return false;
+        }
+
+        /// <summary>Cifras y puntos tecleados en este fotograma (para escribir una IP).</summary>
+        public static string Typed()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) return "";
+            var sb = new System.Text.StringBuilder();
+            Key[] digits = { Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
+            Key[] pad = { Key.Numpad0, Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5, Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9 };
+            for (int i = 0; i < 10; i++)
+                if (kb[digits[i]].wasPressedThisFrame || kb[pad[i]].wasPressedThisFrame) sb.Append((char)('0' + i));
+            if (kb.periodKey.wasPressedThisFrame || kb.numpadPeriodKey.wasPressedThisFrame) sb.Append('.');
+            return sb.ToString();
         }
 #else
         public static Vector2 MousePos => Input.mousePosition;
@@ -63,8 +80,20 @@ namespace Pacto.Game
                 case K.Two: return Input.GetKeyDown(KeyCode.Alpha2);
                 case K.Three: return Input.GetKeyDown(KeyCode.Alpha3);
                 case K.Four: return Input.GetKeyDown(KeyCode.Alpha4);
+                case K.P: return Input.GetKeyDown(KeyCode.P);
+                case K.Up: return Input.GetKeyDown(KeyCode.UpArrow);
+                case K.Down: return Input.GetKeyDown(KeyCode.DownArrow);
             }
             return false;
+        }
+
+        /// <summary>Cifras y puntos tecleados en este fotograma (para escribir una IP).</summary>
+        public static string Typed()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in Input.inputString)
+                if ((c >= '0' && c <= '9') || c == '.') sb.Append(c);
+            return sb.ToString();
         }
 #endif
     }

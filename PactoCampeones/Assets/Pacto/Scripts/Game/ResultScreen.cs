@@ -7,6 +7,7 @@ namespace Pacto.Game
     /// <summary>Fin de la partida: victoria o derrota, trofeos que suben o bajan y cambio de liga.</summary>
     public sealed class ResultScreen : GameScreen
     {
+        readonly Session _s;
         readonly Match _m;
         Button _again, _menu;
         Txt _trophies;
@@ -15,19 +16,26 @@ namespace Pacto.Game
         int _before, _after;
         SpriteRenderer _rays;
 
-        public ResultScreen(Match m) { _m = m; }
+        public ResultScreen(Session s) { _s = s; _m = s.M; }
 
         public override void Enter()
         {
-            _won = _m.Winner == Team.Player;
-            var me = _m.P(Team.Player);
+            // en el modo a dos "ganar" es que gane alguien: celebramos siempre
+            _won = _s.Mode == Mode.Local ? _m.Winner.HasValue : _m.Winner == _s.Me;
+            var me = _m.P(_s.Me);
             _before = G.Trophies;
             int lgBefore = Leagues.Of(_before);
-            int delta = Leagues.Delta(_won, me.Lives, lgBefore);
-            _after = Mathf.Max(0, _before + delta);
-            G.Trophies = _after;
-            G.Played++;
-            if (_won) G.Won++;
+            int delta = 0;
+            if (_s.Ranked)
+            {
+                delta = Leagues.Delta(_won, me.Lives, lgBefore);
+                _after = Mathf.Max(0, _before + delta);
+                G.Trophies = _after;
+                G.Played++;
+                if (_won) G.Won++;
+            }
+            else _after = _before;
+            _s.Net?.Dispose();
 
             G.Sfx.Music("menu");
             Gfx.Spr(Root, Art.Get(_won ? "bg_menu" : "bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
@@ -41,10 +49,13 @@ namespace Pacto.Game
 
         IEnumerator Show(int lgBefore, int delta)
         {
-            var me = _m.P(Team.Player);
+            var me = _m.P(_s.Me);
+            int bestBefore = G.Best;
             var head = Gfx.Group(Root, "titulo", D.W / 2, 100);
             Gfx.Spr(head, Art.Get(_won ? "i_corona" : "i_calavera"), 0, -34, 20, 3, "icono", true);
-            var t = new Txt(head, _won ? "¡VICTORIA!" : "DERROTA", 0, 16, 3, _won ? D.Gold : D.C("ff7a7a"), Align.Center, 21, true, 0, true, D.C("2a1008"));
+            string headline = _s.Mode == Mode.Local ? (_m.Winner.HasValue ? "¡GANA " + _s.Label(_m.Winner.Value) + "!" : "EMPATE") : _won ? "¡VICTORIA!" : "DERROTA";
+            if (_s.Mode == Mode.Local && _m.Winner.HasValue) me = _m.P(_m.Winner.Value);
+            var t = new Txt(head, headline, 0, 16, 3, _won ? D.Gold : D.C("ff7a7a"), Align.Center, 21, true, 0, true, D.C("2a1008"));
             if (_won) t.SetGlyphColors(i => (i % 2 == 0) ? D.C("fff1a0") : D.C("ffb030"));
             G.Sfx.Play(_won ? Snd.Victory : Snd.Defeat);
             if (_won)
@@ -60,7 +71,7 @@ namespace Pacto.Game
             var panel = Gfx.Group(Root, "resumen", D.W / 2, 250);
             Gfx.Nine(panel, Art.Panel, 0, 0, 258, 170, 30, true);
             new Txt(panel, $"RONDAS {_m.Round} - GANADAS {me.Wins} - VIDAS {me.Lives}", 0, -70, 1, D.White, Align.Center, 32, true, 0, true);
-            new Txt(panel, "TU MAZO FINAL", 0, -56, 1, D.Gold, Align.Center, 32, true, 0, true);
+            new Txt(panel, _s.Mode == Mode.Local ? "MAZO GANADOR" : "TU MAZO FINAL", 0, -56, 1, D.Gold, Align.Center, 32, true, 0, true);
             int i2 = 0;
             foreach (var s in me.Loadout.Slots)
             {
@@ -69,6 +80,13 @@ namespace Pacto.Game
                 if (s == null) continue;
                 var cv = new CardView(panel, s.Id, s.Stars, 0, 0, 40 + i2 * 30, false);
                 cv.Root.localPosition = D.L(x, -4);
+            }
+            if (!_s.Ranked)
+            {
+                new Txt(panel, _s.Mode == Mode.Local ? "PARTIDA AMISTOSA A DOS" : "PARTIDA EN RED (SIN TROFEOS)", 0, 60, 1, D.C("d8ccf4"), Align.Center, 33, true, 0, true);
+                yield return new WaitForSeconds(0.6f);
+                ShowButtons();
+                yield break;
             }
             Gfx.Spr(panel, Art.Get("i_trofeo"), -40, 60, 33, 2, "trofeo", true);
             _trophies = new Txt(panel, _before.ToString(), -24, 60, 2, D.Gold, Align.Left, 33, true, 0, true);
@@ -96,9 +114,48 @@ namespace Pacto.Game
                 yield return new WaitForSeconds(2.2f);
             }
 
-            _again = new Button(Root, "JUGAR OTRA VEZ", D.W / 2, 392, 170, 28, "verde", 300, 1) { Hotkey = K.Enter };
-            _menu = new Button(Root, "MENÚ", D.W / 2, 428, 120, 24, "azul", 300, 1) { Hotkey = K.Esc };
+            // récord nuevo: nueva copa, nueva arena y quizá un líder nuevo
+            G.Best = _after;
+            int lgBest0 = Leagues.Of(bestBefore), lgBest1 = Leagues.Of(G.Best);
+            if (lgBest1 > lgBest0)
+            {
+                G.Sfx.Play(Snd.Victory);
+                G.Flash(D.C("fff0b0", 0.5f), 0.4f);
+                Run(Banner.Show(Root, "¡NUEVA COPA: LIGA " + Leagues.Names[lgBest1] + "!", "oro", 330, 1.6f, 1, "ARENA: " + Atlas.Map(Atlas.MapOfLeague(lgBest1)).Name.ToUpperInvariant()));
+                yield return new WaitForSeconds(2.1f);
+                foreach (var ld in Atlas.Leaders)
+                    if (ld.Unlock > bestBefore && ld.Unlock <= G.Best)
+                    {
+                        G.Sfx.Play(Snd.Summon);
+                        var face = Gfx.Spr(Root, Art.Get("l_" + ld.Id), D.W / 2, 330, 2300, 3, "nuevo_lider");
+                        G.Fx.Burst(new Vector2(D.W / 2, 330), 30, Pfx.Magic(D.FactionColor(ld.Faction)).At(2301));
+                        Run(Banner.Show(Root, "¡NUEVO LÍDER: " + ld.Name.ToUpperInvariant() + "!", "morado", 380, 1.8f, 1, "PODER: " + ld.Power.ToUpperInvariant()));
+                        yield return new WaitForSeconds(2.3f);
+                        Object.Destroy(face.gameObject);
+                    }
+            }
+            ShowButtons();
             G.Capture("resultado");
+        }
+
+        void ShowButtons()
+        {
+            string again = _s.Mode == Mode.Local ? "REVANCHA" : _s.Mode == Mode.Red ? "OTRA EN RED" : "JUGAR OTRA VEZ";
+            _again = new Button(Root, again, D.W / 2, 392, 170, 28, "verde", 300, 1) { Hotkey = K.Enter };
+            _menu = new Button(Root, "MENÚ", D.W / 2, 428, 120, 24, "azul", 300, 1) { Hotkey = K.Esc };
+        }
+
+        GameScreen Again()
+        {
+            switch (_s.Mode)
+            {
+                case Mode.Local:
+                    return new DraftScreen(Session.NewLocal(_m.P(Team.Player).Leader ?? LeaderId.Ayla, _m.P(Team.Enemy).Leader ?? LeaderId.Bruno, _m.Map), Team.Player);
+                case Mode.Red:
+                    return new NetScreen();
+                default:
+                    return new DraftScreen(Session.NewRanked(), Team.Player);
+            }
         }
 
         public override void Tick(float dt)
@@ -115,7 +172,7 @@ namespace Pacto.Game
                     G.Fx.Emit(new Vector2(Random.Range(0, D.W), -4), new Vector2(Random.Range(-12, 12), Random.Range(20, 50)), Pfx.Confetti.With(c, c));
                 }
             }
-            if (_again != null && _again.Tick(G, dt)) G.Go(new DraftScreen(TitleScreen.NewMatch()));
+            if (_again != null && _again.Tick(G, dt)) G.Go(Again());
             if (_menu != null && _menu.Tick(G, dt)) G.Go(new TitleScreen());
 
             if (G.AutoPlay && _menu != null)

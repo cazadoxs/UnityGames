@@ -98,14 +98,46 @@ static class Program
         Check(nec.Events.Any(e => e.Kind == BEv.Summon), "el nigromante invoca");
         Check(nec.Units.All(u => !float.IsNaN(u.Pos.X) && !float.IsNaN(u.Hp)), "sin NaN");
 
+        // ---- líderes, poderes y mapas
+        foreach (LeaderId ld in Enum.GetValues(typeof(LeaderId)))
+        {
+            var pb = new Battle(L((CardId.GuardianRoca, 1), (CardId.Piromante, 1)), L((CardId.Espectro, 1), (CardId.ArqueraGlacial, 1), (CardId.LoboAlba, 1)), 11, MapId.Pradera, ld, null);
+            Check(!pb.CanPower(Team.Player), "el poder no está listo al empezar");
+            Check(!pb.CanPower(Team.Enemy), "sin líder no hay poder");
+            while (pb.Time < Battle.PowerReady + 0.1f) pb.Step();
+            Check(pb.QueuePower(Team.Player), "poder de " + ld + " se puede usar");
+            Check(!pb.QueuePower(Team.Player), "el poder solo se usa una vez");
+            pb.Step();
+            Check(pb.Events.Any(e => e.Kind == BEv.Power && e.Amount == (int)ld), "evento del poder " + ld);
+            pb.RunToEnd();
+            Check(pb.Units.All(u => !float.IsNaN(u.Hp)), "sin NaN con " + ld);
+        }
+        foreach (MapId mp in Enum.GetValues(typeof(MapId)))
+        {
+            var mb = new Battle(L((CardId.GuardianRoca, 1), (CardId.Piromante, 1)), L((CardId.Espectro, 1), (CardId.ArqueraGlacial, 1)), 12, mp);
+            mb.RunToEnd();
+            Check(mb.Over, "batalla en " + mp + " termina");
+            if (mp == MapId.Volcan) Check(mb.Events.Any(e => e.Kind == BEv.HazardHit), "géiseres en el volcán");
+        }
+        Battle Twin() => new Battle(L((CardId.Nigromante, 2), (CardId.Lanceros, 1)), L((CardId.BandaTrasgos, 2), (CardId.Druida, 1)), 21, MapId.Volcan, LeaderId.Tormenta, LeaderId.Vex);
+        var t1 = Twin(); var t2 = Twin();
+        while (!t1.Over) { if (t1.Time > 6 && t1.Time < 6.05f) t1.QueuePower(Team.Player); if (PowerAI.ShouldUse(t1, Team.Enemy)) t1.QueuePower(Team.Enemy); t1.Step(); }
+        while (!t2.Over) { if (t2.Time > 6 && t2.Time < 6.05f) t2.QueuePower(Team.Player); if (PowerAI.ShouldUse(t2, Team.Enemy)) t2.QueuePower(Team.Enemy); t2.Step(); }
+        Check(t1.Winner == t2.Winner && t1.Events.Count == t2.Events.Count && Math.Abs(t1.Time - t2.Time) < 1e-5f, "con poderes y géiseres sigue siendo reproducible");
+
         // ---- partidas completas IA contra IA
         var wins = new Dictionary<CardId, int>(); var plays = new Dictionary<CardId, int>();
         foreach (var id in Cards.Draftable) { wins[id] = 0; plays[id] = 0; }
+        var lw = new Dictionary<LeaderId, int>(); var lp = new Dictionary<LeaderId, int>();
+        foreach (LeaderId ld in Enum.GetValues(typeof(LeaderId))) { lw[ld] = 0; lp[ld] = 0; }
         int games = 300, totalRounds = 0, timeouts = 0, draws = 0, maxRounds = 0;
         float totalTime = 0; int battles = 0;
         for (int g = 0; g < games; g++)
         {
             var mm = new Match(Difficulty.Normal, 1000 + g, "IA");
+            mm.Map = (MapId)(g % 5);
+            mm.P(Team.Player).Leader = (LeaderId)(g % 6);
+            mm.P(Team.Enemy).Leader = (LeaderId)((g / 6 + g) % 6);
             var rng = new Rng(g * 3 + 1);
             int guard = 0;
             while (!mm.Over && guard++ < 40)
@@ -114,7 +146,17 @@ static class Program
                 DraftAI.DraftAll(mm, Team.Player, Difficulty.Normal, rng);
                 DraftAI.DraftAll(mm, Team.Enemy, Difficulty.Normal, rng);
                 var bt = mm.StartBattle();
-                bt.RunToEnd();
+                while (!bt.Over)
+                {
+                    foreach (var tt in new[] { Team.Player, Team.Enemy }) if (PowerAI.ShouldUse(bt, tt)) bt.QueuePower(tt);
+                    bt.Step();
+                }
+                foreach (var tt in new[] { Team.Player, Team.Enemy })
+                {
+                    var ld = mm.P(tt).Leader.Value;
+                    lp[ld]++;
+                    if (bt.Winner == tt) lw[ld]++;
+                }
                 battles++; totalTime += bt.Time;
                 if (bt.Time >= Battle.MaxTime) timeouts++;
                 if (!bt.Winner.HasValue) draws++;
@@ -136,7 +178,120 @@ static class Program
         foreach (var id in Cards.Draftable.OrderByDescending(i => wins[i] / (float)Math.Max(1, plays[i])))
             Console.WriteLine($"  {Cards.Get(id).Name,-22} {100f * wins[id] / Math.Max(1, plays[id]),5:0}%  ({plays[id]})");
 
+        Console.WriteLine("Victorias de batalla con cada líder:");
+        foreach (var ld in lw.Keys.OrderByDescending(k => lw[k] / (float)Math.Max(1, lp[k])))
+            Console.WriteLine($"  {Atlas.Leader(ld).Name,-10} {Atlas.Leader(ld).Power,-18} {100f * lw[ld] / Math.Max(1, lp[ld]),5:0}%  ({lp[ld]})");
+        NetTest();
+        // ---- personalidad de la IA: con un líder, la IA prefiere su facción
+        {
+            int styled = 0, plain = 0;
+            for (int g = 0; g < 200; g++)
+                for (int k = 0; k < 2; k++)
+                {
+                    var mm2 = new Match(Difficulty.Normal, 900 + g, "IA");
+                    for (int r = 0; r < 3; r++) { mm2.BeginRound(); DraftAI.DraftAll(mm2, Team.Enemy, Difficulty.Normal, new Rng(g * 3 + r), k == 0 ? LeaderId.Bruno : (LeaderId?)null); }
+                    int n = mm2.P(Team.Enemy).Loadout.FactionCount(Faction.Llama);
+                    if (k == 0) styled += n; else plain += n;
+                }
+            Console.WriteLine($"IA con estilo de Bruno: {styled / 200f:0.00} cartas de Llama por mazo (sin estilo {plain / 200f:0.00})");
+            Check(styled > plain * 1.3f, "la personalidad de la IA cambia su draft");
+        }
         Console.WriteLine($"{_ok}/{_ok + _fail} comprobaciones correctas");
         return _fail == 0 ? 0 : 1;
+    }
+
+    // ---- red: dos clientes en este mismo ordenador juegan una partida entera por lockstep
+    static void NetTest()
+    {
+        const int port = 7791;
+        var host = Pacto.Net.Lockstep.Host(424242, MapId.Volcan, LeaderId.Bruno, "Ana Host", port);
+        var guest = Pacto.Net.Lockstep.Join("127.0.0.1", LeaderId.Tormenta, "Leo", port);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while ((!host.Ready || !guest.Ready) && sw.ElapsedMilliseconds < 5000 && !host.Closed && !guest.Closed)
+        {
+            host.Poll(); guest.Poll();
+            System.Threading.Thread.Sleep(2);
+        }
+        Check(host.Ready && guest.Ready, "red: saludo entre anfitrión e invitado (" + host.Error + guest.Error + ")");
+        if (!host.Ready || !guest.Ready) return;
+        Check(guest.Seed == 424242 && guest.Map == MapId.Volcan && guest.RemoteName == "Ana Host" && host.RemoteName == "Leo", "red: datos del saludo");
+        Check(host.RemoteLeader == LeaderId.Tormenta && guest.RemoteLeader == LeaderId.Bruno, "red: líderes");
+
+        var links = new[] { host, guest };
+        var ms = new Match[2];
+        var rngs = new[] { new Rng(1), new Rng(2) };
+        for (int i = 0; i < 2; i++)
+        {
+            var l = links[i];
+            ms[i] = new Match(Difficulty.Normal, l.Seed, "x") { Map = l.Map };
+            ms[i].P(l.Me).Leader = i == 0 ? LeaderId.Bruno : LeaderId.Tormenta;
+            ms[i].P(l.Me.Other()).Leader = l.RemoteLeader;
+        }
+        int powers = 0, stalls = 0;
+        bool same = true;
+        while (!ms[0].Over && !ms[1].Over && ms[0].Round < 30)
+        {
+            foreach (var m in ms) m.BeginRound();
+            // draft: cada uno elige lo suyo y lo manda; el otro lo aplica cuando llega
+            for (int i = 0; i < 2; i++)
+            {
+                var m = ms[i]; var l = links[i];
+                while (!m.DraftDone(l.Me))
+                {
+                    var id = DraftAI.Choose(m, l.Me, Difficulty.Normal, rngs[i], out int rep);
+                    if (rep < 0 && m.NeedsReplace(l.Me, id)) rep = 0;
+                    m.Pick(l.Me, id, rep, out _);
+                    l.SendPick(m.Round, id, rep);
+                }
+            }
+            sw.Restart();
+            while ((!ms[0].BothDone || !ms[1].BothDone) && sw.ElapsedMilliseconds < 5000)
+            {
+                for (int i = 0; i < 2; i++) { links[i].Poll(); links[i].ApplyRemoteDraft(ms[i]); }
+                System.Threading.Thread.Sleep(1);
+            }
+            Check(ms[0].BothDone && ms[1].BothDone, "red: draft completo ronda " + ms[0].Round);
+            for (int t = 0; t < 2; t++)
+                for (int k = 0; k < Loadout.Size; k++)
+                {
+                    var a = ms[0].Players[t].Loadout.Slots[k]; var b = ms[1].Players[t].Loadout.Slots[k];
+                    if ((a == null) != (b == null) || (a != null && (a.Id != b.Id || a.Stars != b.Stars))) same = false;
+                }
+
+            var bs = new[] { ms[0].StartBattle(), ms[1].StartBattle() };
+            // el invitado empieza antes y manda entradas que deben guardarse hasta que el anfitrión llegue
+            links[1].BeginBattle(ms[1].Round);
+            for (int w = 0; w < 5; w++) { links[1].TryStep(0, out _, out _); links[0].Poll(); System.Threading.Thread.Sleep(2); }
+            links[0].BeginBattle(ms[0].Round);
+            int[] step = { 0, 0 };
+            sw.Restart();
+            while ((!bs[0].Over || !bs[1].Over) && sw.ElapsedMilliseconds < 20000)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    var l = links[i]; var b = bs[i];
+                    l.Poll();
+                    if (b.Over) continue;
+                    if (b.CanPower(l.Me) && PowerAI.ShouldUse(b, l.Me)) l.RequestPower();
+                    if (!l.TryStep(step[i], out bool mine, out bool theirs)) { stalls++; continue; }
+                    // mismo orden en los dos ordenadores: primero el de abajo, luego el de arriba
+                    bool pPlayer = l.Me == Team.Player ? mine : theirs, pEnemy = l.Me == Team.Player ? theirs : mine;
+                    if (pPlayer && b.QueuePower(Team.Player)) powers++;
+                    if (pEnemy) b.QueuePower(Team.Enemy);
+                    b.Step();
+                    step[i]++;
+                }
+                System.Threading.Thread.Sleep(0);
+            }
+            Check(bs[0].Over && bs[1].Over, "red: los dos combates terminan");
+            if (bs[0].Winner != bs[1].Winner || bs[0].Events.Count != bs[1].Events.Count || Math.Abs(bs[0].Time - bs[1].Time) > 1e-4f) same = false;
+            foreach (var m in ms) m.ApplyResult();
+            if (ms[0].P(Team.Player).Lives != ms[1].P(Team.Player).Lives || ms[0].P(Team.Enemy).Lives != ms[1].P(Team.Enemy).Lives) same = false;
+        }
+        Check(same, "red: los dos ordenadores ven exactamente la misma partida");
+        Check(ms[0].Over && ms[1].Over, "red: la partida termina en los dos");
+        Check(powers > 0, "red: se usan poderes por la red");
+        Console.WriteLine($"Red: partida de {ms[0].Round} rondas por lockstep, {powers} poderes del anfitrión, {stalls} esperas de red");
+        host.Dispose(); guest.Dispose();
     }
 }
