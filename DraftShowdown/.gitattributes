@@ -1,0 +1,2 @@
+# Los PNG de este proyecto son diminutos y se regeneran con Tools/PixelArt: van en Git normal, sin LFS.
+*.png -filter -diff -merge binary

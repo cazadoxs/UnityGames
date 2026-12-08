@@ -1,0 +1,14 @@
+{
+    "name": "DraftShowdown.Editor",
+    "rootNamespace": "DraftShowdown.EditorTools",
+    "references": [ "DraftShowdown.Core", "DraftShowdown.Game" ],
+    "includePlatforms": [ "Editor" ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

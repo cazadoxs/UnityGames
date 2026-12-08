@@ -1,0 +1,19 @@
+# Draft Showdown: pruebas del núcleo sin Unity (reglas, draft, mapas y partidas IA contra IA).
+name: Draft Showdown
+
+on:
+  push:
+    paths: [ "DraftShowdown/**", ".github/workflows/draftshowdown.yml" ]
+  pull_request:
+    paths: [ "DraftShowdown/**" ]
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Pruebas del núcleo
+        run: dotnet run --project DraftShowdown/Tools/CoreTests
