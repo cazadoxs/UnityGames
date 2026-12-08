@@ -1,0 +1,14 @@
+{
+    "name": "Pacto.Editor",
+    "rootNamespace": "Pacto.EditorTools",
+    "references": [ "Pacto.Core", "Pacto.Game" ],
+    "includePlatforms": [ "Editor" ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

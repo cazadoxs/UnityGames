@@ -1,0 +1,19 @@
+# Pacto de Campeones: pruebas del núcleo sin Unity (cartas, draft, combate y partidas IA contra IA).
+name: Pacto de Campeones
+
+on:
+  push:
+    paths: [ "PactoCampeones/**", ".github/workflows/pactocampeones.yml" ]
+  pull_request:
+    paths: [ "PactoCampeones/**" ]
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Pruebas del núcleo
+        run: dotnet run --project PactoCampeones/Tools/CoreTests

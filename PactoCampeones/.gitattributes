@@ -1,0 +1,3 @@
+# El arte de este proyecto se regenera con Tools/Arte: va en Git normal, sin LFS.
+*.png -filter -diff -merge binary
+*.jpg -filter -diff -merge binary
