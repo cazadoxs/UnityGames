@@ -71,7 +71,7 @@ namespace Pacto.Game
             p.Size = Random.Range(s.Size0, Mathf.Max(s.Size0, s.Size1));
             p.EndSize = s.EndSize <= 0 ? 1 : s.EndSize;
             p.Spin = Random.Range(s.Spin0, s.Spin1);
-            p.Rot = Random.Range(0f, 360f);
+            p.Rot = s.Spin0 == 0 && s.Spin1 == 0 ? 0 : Random.Range(0f, 360f);
             p.A = s.A;
             p.B = s.B;
             _live.Add(p);
@@ -124,7 +124,7 @@ namespace Pacto.Game
         static void Apply(P p, float t)
         {
             p.Sr.transform.position = D.P(p.Pos);
-            float size = p.Size * Mathf.Lerp(1, p.EndSize, t);
+            float size = Mathf.Max(1, Mathf.Round(p.Size * Mathf.Lerp(1, p.EndSize, t)));
             float sw = p.Sr.sprite.rect.width / p.Sr.sprite.pixelsPerUnit * D.PPU;
             float k = size / sw;
             p.Sr.transform.localScale = new Vector3(k, k, 1);
@@ -136,77 +136,78 @@ namespace Pacto.Game
         }
     }
 
-    /// <summary>Estilos de partículas listos para usar.</summary>
+    /// <summary>Estilos de partículas listos para usar (tamaños y velocidades en píxeles virtuales).</summary>
     public static class Pfx
     {
+        static Sprite Px => Art.Pixel;
         public static PS Sparks => new PS
         {
-            Sprite = Art.Get("fx_chispa"), A = Color.white, B = D.C("ffb040", 0), Speed0 = 250, Speed1 = 700, Angle0 = 0, Angle1 = 360,
-            Gravity = 900, Drag = 3, Life0 = 0.2f, Life1 = 0.5f, Size0 = 18, Size1 = 34, EndSize = 0.3f, Order = 900, Add = true,
+            Sprite = Px, A = Color.white, B = D.C("ffb040"), Speed0 = 40, Speed1 = 110, Angle0 = 0, Angle1 = 360,
+            Gravity = 160, Drag = 3, Life0 = 0.2f, Life1 = 0.45f, Size0 = 1, Size1 = 2, EndSize = 1, Order = 900,
         };
         public static PS Glow(Color c) => new PS
         {
-            Sprite = Art.Glow, A = c, B = new Color(c.r, c.g, c.b, 0), Life0 = 0.25f, Life1 = 0.35f, Size0 = 160, Size1 = 200, EndSize = 1.6f, Order = 880, Add = true,
+            Sprite = Art.Glow, A = c, B = new Color(c.r, c.g, c.b, 0), Life0 = 0.2f, Life1 = 0.3f, Size0 = 20, Size1 = 26, EndSize = 1.5f, Order = 880, Add = true,
         };
         public static PS Smoke => new PS
         {
-            Sprite = Art.Get("fx_humo0"), A = new Color(0.85f, 0.82f, 0.9f, 0.7f), B = new Color(0.6f, 0.58f, 0.7f, 0), Speed0 = 30, Speed1 = 120,
-            Angle0 = 0, Angle1 = 360, Gravity = -60, Drag = 2, Life0 = 0.5f, Life1 = 1.0f, Size0 = 50, Size1 = 90, EndSize = 2f, Spin0 = -60, Spin1 = 60, Order = 860, Spread = 20,
+            Sprite = Art.Get("fx_humo1"), A = new Color(0.9f, 0.88f, 0.95f, 0.85f), B = new Color(0.6f, 0.58f, 0.7f, 0), Speed0 = 6, Speed1 = 22,
+            Angle0 = 0, Angle1 = 360, Gravity = -12, Drag = 2, Life0 = 0.4f, Life1 = 0.8f, Size0 = 7, Size1 = 11, EndSize = 1.6f, Order = 860, Spread = 3,
         };
         public static PS Dust => new PS
         {
-            Sprite = Art.Get("fx_humo1"), A = new Color(0.92f, 0.86f, 0.7f, 0.75f), B = new Color(0.8f, 0.74f, 0.6f, 0), Speed0 = 80, Speed1 = 220,
-            Angle0 = 10, Angle1 = 170, Gravity = 120, Drag = 4, Life0 = 0.35f, Life1 = 0.6f, Size0 = 40, Size1 = 70, EndSize = 1.6f, Order = 150, Spread = 18,
+            Sprite = Art.Get("fx_humo0"), A = new Color(0.92f, 0.86f, 0.7f, 0.9f), B = new Color(0.8f, 0.74f, 0.6f, 0), Speed0 = 14, Speed1 = 34,
+            Angle0 = 0, Angle1 = 180, Gravity = 30, Drag = 4, Life0 = 0.3f, Life1 = 0.5f, Size0 = 5, Size1 = 8, EndSize = 1.4f, Order = 150, Spread = 3,
         };
         public static PS Fire => new PS
         {
-            Sprite = Art.Glow, A = D.C("fff0a0"), B = D.C("ff3a10", 0), Speed0 = 60, Speed1 = 260, Angle0 = 0, Angle1 = 360,
-            Gravity = -300, Drag = 3, Life0 = 0.3f, Life1 = 0.7f, Size0 = 40, Size1 = 80, EndSize = 0.3f, Order = 890, Add = true, Spread = 16,
+            Sprite = Px, A = D.C("fff0a0"), B = D.C("ff3a10"), Speed0 = 8, Speed1 = 34, Angle0 = 0, Angle1 = 360,
+            Gravity = -60, Drag = 3, Life0 = 0.25f, Life1 = 0.6f, Size0 = 2, Size1 = 3, EndSize = 0.5f, Order = 890, Spread = 3,
         };
         public static PS Embers => new PS
         {
-            Sprite = Art.Glow, A = D.C("ffd060"), B = D.C("ff4020", 0), Speed0 = 30, Speed1 = 110, Angle0 = 60, Angle1 = 120,
-            Gravity = -60, Drag = 0.5f, Life0 = 0.6f, Life1 = 1.4f, Size0 = 10, Size1 = 18, EndSize = 0.5f, Order = 890, Add = true, Spread = 20,
+            Sprite = Px, A = D.C("ffd060"), B = D.C("ff4020", 0), Speed0 = 5, Speed1 = 16, Angle0 = 60, Angle1 = 120,
+            Gravity = -10, Drag = 0.5f, Life0 = 0.6f, Life1 = 1.4f, Size0 = 1, Size1 = 1, Order = 890, Spread = 4,
         };
         public static PS Ice => new PS
         {
-            Sprite = Art.Get("fx_esquirla"), A = Color.white, B = D.C("80d0ff", 0), Speed0 = 200, Speed1 = 520, Angle0 = 0, Angle1 = 360,
-            Gravity = 900, Drag = 1.5f, Life0 = 0.35f, Life1 = 0.7f, Size0 = 30, Size1 = 50, EndSize = 0.6f, Spin0 = -400, Spin1 = 400, Order = 895,
+            Sprite = Art.Get("fx_esquirla"), A = Color.white, B = D.C("80d0ff"), Speed0 = 30, Speed1 = 80, Angle0 = 0, Angle1 = 360,
+            Gravity = 150, Drag = 1.5f, Life0 = 0.3f, Life1 = 0.6f, Size0 = 4, Size1 = 6, Spin0 = -400, Spin1 = 400, Order = 895,
         };
         public static PS Snow => new PS
         {
-            Sprite = Art.Get("fx_copo"), A = Color.white, B = D.C("a0e0ff", 0), Speed0 = 20, Speed1 = 80, Angle0 = 200, Angle1 = 340,
-            Gravity = 60, Drag = 0.5f, Life0 = 1f, Life1 = 2f, Size0 = 12, Size1 = 26, Spin0 = -90, Spin1 = 90, Order = 895,
+            Sprite = Art.Get("fx_copo"), A = Color.white, B = D.C("a0e0ff", 0), Speed0 = 4, Speed1 = 14, Angle0 = 200, Angle1 = 340,
+            Gravity = 12, Drag = 0.5f, Life0 = 1f, Life1 = 2f, Size0 = 5, Size1 = 5, Order = 895,
         };
         public static PS Magic(Color c) => new PS
         {
-            Sprite = Art.Get("fx_chispa"), A = Color.white, B = new Color(c.r, c.g, c.b, 0), Speed0 = 40, Speed1 = 160, Angle0 = 0, Angle1 = 360,
-            Gravity = -120, Drag = 1.5f, Life0 = 0.5f, Life1 = 1.0f, Size0 = 14, Size1 = 30, EndSize = 0.2f, Spin0 = -180, Spin1 = 180, Order = 895, Add = true, Spread = 30,
+            Sprite = Art.Get("fx_chispa"), A = Color.white, B = c, Speed0 = 6, Speed1 = 26, Angle0 = 0, Angle1 = 360,
+            Gravity = -20, Drag = 1.5f, Life0 = 0.4f, Life1 = 0.9f, Size0 = 3, Size1 = 5, EndSize = 0.6f, Order = 895, Spread = 4,
         };
         public static PS Leaves => new PS
         {
-            Sprite = Art.Get("fx_hoja"), A = Color.white, B = new Color(1, 1, 1, 0), Speed0 = 60, Speed1 = 200, Angle0 = 20, Angle1 = 160,
-            Gravity = 140, Drag = 1.2f, Life0 = 0.8f, Life1 = 1.4f, Size0 = 18, Size1 = 30, Spin0 = -300, Spin1 = 300, Order = 895, Spread = 30,
+            Sprite = Art.Get("fx_hoja"), A = Color.white, B = new Color(1, 1, 1, 0), Speed0 = 10, Speed1 = 34, Angle0 = 20, Angle1 = 160,
+            Gravity = 25, Drag = 1.2f, Life0 = 0.7f, Life1 = 1.3f, Size0 = 5, Size1 = 5, Spin0 = -200, Spin1 = 200, Order = 895, Spread = 4,
         };
         public static PS Heal => new PS
         {
-            Sprite = Art.Get("fx_cruz"), A = Color.white, B = new Color(1, 1, 1, 0), Speed0 = 40, Speed1 = 100, Angle0 = 80, Angle1 = 100,
-            Gravity = -80, Drag = 1, Life0 = 0.6f, Life1 = 1f, Size0 = 18, Size1 = 30, Order = 896, Spread = 30,
+            Sprite = Art.Get("fx_cruz"), A = Color.white, B = new Color(1, 1, 1, 0), Speed0 = 6, Speed1 = 16, Angle0 = 80, Angle1 = 100,
+            Gravity = -14, Drag = 1, Life0 = 0.6f, Life1 = 1f, Size0 = 3, Size1 = 3, Order = 896, Spread = 5,
         };
         public static PS Shadow => new PS
         {
-            Sprite = Art.Get("fx_humo2"), A = D.C("8a50e0", 0.8f), B = D.C("2a1050", 0), Speed0 = 40, Speed1 = 160, Angle0 = 0, Angle1 = 360,
-            Gravity = -80, Drag = 2, Life0 = 0.5f, Life1 = 0.9f, Size0 = 40, Size1 = 80, EndSize = 1.8f, Spin0 = -90, Spin1 = 90, Order = 870, Spread = 20,
+            Sprite = Art.Get("fx_humo2"), A = D.C("8a50e0", 0.85f), B = D.C("2a1050", 0), Speed0 = 6, Speed1 = 24, Angle0 = 0, Angle1 = 360,
+            Gravity = -14, Drag = 2, Life0 = 0.4f, Life1 = 0.8f, Size0 = 5, Size1 = 9, EndSize = 1.6f, Order = 870, Spread = 3,
         };
         public static PS Confetti => new PS
         {
-            Sprite = Art.Pixel, A = Color.white, B = Color.white, Speed0 = 300, Speed1 = 800, Angle0 = 60, Angle1 = 120,
-            Gravity = 700, Drag = 1.2f, Life0 = 2.5f, Life1 = 4f, Size0 = 10, Size1 = 18, Spin0 = -500, Spin1 = 500, Order = 1500,
+            Sprite = Px, A = Color.white, B = Color.white, Speed0 = 40, Speed1 = 110, Angle0 = 60, Angle1 = 120,
+            Gravity = 90, Drag = 1.2f, Life0 = 2.5f, Life1 = 4f, Size0 = 2, Size1 = 3, Spin0 = -500, Spin1 = 500, Order = 1500,
         };
         public static PS Firefly => new PS
         {
-            Sprite = Art.Glow, A = D.C("fff6a0", 0.9f), B = D.C("b0ff80", 0), Speed0 = 8, Speed1 = 30, Angle0 = 0, Angle1 = 360,
-            Gravity = -6, Life0 = 3f, Life1 = 6f, Size0 = 10, Size1 = 22, Order = 40, Add = true,
+            Sprite = Px, A = D.C("fff6a0", 0.9f), B = D.C("b0ff80", 0), Speed0 = 2, Speed1 = 6, Angle0 = 0, Angle1 = 360,
+            Gravity = -2, Life0 = 3f, Life1 = 6f, Size0 = 1, Size1 = 1, Order = 40,
         };
 
         public static readonly Color[] ConfettiColors =
@@ -215,7 +216,6 @@ namespace Pacto.Game
         };
     }
 
-    /// <summary>Funciones de suavizado.</summary>
     public static class Ease
     {
         public static float OutCubic(float t) { t = Mathf.Clamp01(t); return 1 - Mathf.Pow(1 - t, 3); }
@@ -317,7 +317,7 @@ namespace Pacto.Game
         }
 
         /// <summary>Número o texto que salta y se desvanece.</summary>
-        public static IEnumerator Pop(Transform parent, string text, Vector2 at, float size, Color c, float time = 0.9f, float drift = 0, int order = 1200)
+        public static IEnumerator Pop(Transform parent, string text, Vector2 at, int size, Color c, float time = 0.9f, float drift = 0, int order = 1200)
         {
             var t = new Txt(parent, text, at.x, at.y, size, c, Align.Center, order);
             float e = 0;
@@ -325,9 +325,9 @@ namespace Pacto.Game
             {
                 e += Time.deltaTime;
                 float k = e / time;
-                float s = k < 0.15f ? Mathf.Lerp(0.3f, 1.25f, k / 0.15f) : k < 0.3f ? Mathf.Lerp(1.25f, 1f, (k - 0.15f) / 0.15f) : 1f;
+                float s = 1f;
                 t.Root.localScale = new Vector3(s, s, 1);
-                float h = Ease.OutCubic(k) * 70;
+                float h = Ease.OutCubic(k) * 14;
                 t.SetPos(at.x + drift * k, at.y - h);
                 t.SetAlpha(k > 0.7f ? 1 - (k - 0.7f) / 0.3f : 1);
                 yield return null;

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Pacto.EditorTools
 {
-    /// <summary>Importa el arte de Resources/Pacto con filtrado bilineal, mipmaps y sin compresión.</summary>
+    /// <summary>Importa el pixel art de Resources/Pacto con filtrado de punto, sin mipmaps y sin compresión.</summary>
     public sealed class PactoArtImporter : AssetPostprocessor
     {
         void OnPreprocessTexture()
@@ -15,8 +15,8 @@ namespace Pacto.EditorTools
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Default;
             ti.npotScale = TextureImporterNPOTScale.None;
-            ti.mipmapEnabled = true;
-            ti.filterMode = FilterMode.Bilinear;
+            ti.mipmapEnabled = false;
+            ti.filterMode = FilterMode.Point;
             ti.wrapMode = TextureWrapMode.Clamp;
             ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.alphaIsTransparency = true;
@@ -57,8 +57,8 @@ namespace Pacto.EditorTools
             if (!File.Exists(ScenePath)) CreateScene();
             PlayerSettings.productName = "Pacto de Campeones";
             PlayerSettings.companyName = "UnityGames";
-            PlayerSettings.defaultScreenWidth = 1600;
-            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.defaultScreenWidth = 540;
+            PlayerSettings.defaultScreenHeight = 960;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.resizableWindow = true;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

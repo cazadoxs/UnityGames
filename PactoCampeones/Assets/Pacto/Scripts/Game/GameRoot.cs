@@ -119,6 +119,9 @@ namespace Pacto.Game
         float _flashTime, _flashLeft, _hitStop, _shake, _shakeAmp;
         Color _flashColor;
         Vector3 _camBase;
+        RenderTexture _rt;
+        Rect _screenRect;
+        float _scale = 1;
         bool _clickConsumed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -153,47 +156,52 @@ namespace Pacto.Game
             foreach (var c in FindObjectsByType<Camera>(FindObjectsSortMode.None)) c.gameObject.SetActive(false);
 
             World = Gfx.Group(transform, "World");
+            _rt = new RenderTexture(D.W, D.H, 16) { filterMode = FilterMode.Point, name = "PantallaPixel" };
+            _rt.Create();
             var cg = new GameObject("Camera");
             cg.transform.SetParent(transform, false);
             Cam = cg.AddComponent<Camera>();
             Cam.orthographic = true;
-            Cam.orthographicSize = D.H / 2f / D.PPU;
-            _camBase = new Vector3(D.W / 2f / D.PPU, D.H / 2f / D.PPU, -10);
+            Cam.orthographicSize = D.H / 2f;
+            _camBase = new Vector3(D.W / 2f, D.H / 2f, -10);
             Cam.transform.position = _camBase;
             Cam.clearFlags = CameraClearFlags.SolidColor;
-            Cam.backgroundColor = Color.black;
+            Cam.backgroundColor = D.Ink;
+            Cam.targetTexture = _rt;
+            Cam.depth = -10;
             cg.AddComponent<AudioListener>();
 
-            // cámara de fondo que pinta de negro las bandas
-            var bg = new GameObject("Bands").AddComponent<Camera>();
-            bg.transform.SetParent(transform, false);
-            bg.depth = Cam.depth - 1;
-            bg.cullingMask = 0;
-            bg.clearFlags = CameraClearFlags.SolidColor;
-            bg.backgroundColor = Color.black;
+            // cámara de pantalla: solo pinta de negro; la imagen se dibuja escalada en OnGUI
+            var sc = new GameObject("ScreenCam").AddComponent<Camera>();
+            sc.transform.SetParent(transform, false);
+            sc.cullingMask = 0;
+            sc.clearFlags = CameraClearFlags.SolidColor;
+            sc.backgroundColor = Color.black;
+            sc.depth = 100;
 
             Sfx = new Sfx(gameObject);
             Fx = new Particles(transform);
-            _flash = Gfx.Rect(transform, D.W / 2, D.H / 2, D.W + 40, D.H + 40, Color.clear, 4900, false, "flash");
-            _cover = Gfx.Rect(transform, D.W / 2, D.H / 2, D.W + 40, D.H + 40, Color.clear, 5000, false, "cover");
-            Letterbox();
+            _flash = Gfx.Rect(transform, -20, -20, D.W + 40, D.H + 40, Color.clear, 4900, false, "flash");
+            _cover = Gfx.Rect(transform, -20, -20, D.W + 40, D.H + 40, Color.clear, 5000, false, "cover");
+            ComputeRect();
             Go(new TitleScreen(), false);
         }
 
-        void Letterbox()
+        /// <summary>Escala entera si cabe (píxeles nítidos); si la ventana es más pequeña, la que quepa.</summary>
+        void ComputeRect()
         {
-            float target = D.W / D.H;
-            float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
-            if (aspect > target)
-            {
-                float w = target / aspect;
-                Cam.rect = new Rect((1 - w) / 2, 0, w, 1);
-            }
-            else
-            {
-                float h = aspect / target;
-                Cam.rect = new Rect(0, (1 - h) / 2, 1, h);
-            }
+            float sx = (float)Screen.width / D.W, sy = (float)Screen.height / D.H;
+            float k = Mathf.Min(sx, sy);
+            if (k >= 1f) k = Mathf.Floor(k);
+            _scale = k;
+            float w = D.W * k, h = D.H * k;
+            _screenRect = new Rect(Mathf.Floor((Screen.width - w) / 2f), Mathf.Floor((Screen.height - h) / 2f), w, h);
+        }
+
+        void OnGUI()
+        {
+            if (Event.current.type == EventType.Repaint && _rt != null)
+                GUI.DrawTexture(_screenRect, _rt, ScaleMode.StretchToFill, false);
         }
 
         /// <summary>Cambia de pantalla con un fundido a oscuro.</summary>
@@ -249,7 +257,7 @@ namespace Pacto.Game
         /// <summary>Congela la acción un instante para que el golpe pese.</summary>
         public void HitStop(float seconds) => _hitStop = Mathf.Max(_hitStop, seconds);
 
-        public void Shake(float seconds, float amplitude = 10)
+        public void Shake(float seconds, float amplitude = 2)
         {
             _shake = Mathf.Max(_shake, seconds);
             _shakeAmp = Mathf.Max(_shakeAmp, amplitude);
@@ -257,7 +265,7 @@ namespace Pacto.Game
 
         void Update()
         {
-            Letterbox();
+            ComputeRect();
             _clickConsumed = false;
             if (InputX.Down(K.F2)) Sfx.ToggleMute();
 
@@ -284,8 +292,8 @@ namespace Pacto.Game
             if (_shake > 0)
             {
                 _shake -= udt;
-                float a = _shakeAmp * Mathf.Clamp01(_shake * 4) / D.PPU;
-                Cam.transform.position = _camBase + new Vector3(UnityEngine.Random.Range(-a, a), UnityEngine.Random.Range(-a, a), 0);
+                int a = Mathf.CeilToInt(_shakeAmp * Mathf.Clamp01(_shake * 4));
+                Cam.transform.position = _camBase + new Vector3(UnityEngine.Random.Range(-a, a + 1), UnityEngine.Random.Range(-a, a + 1), 0);
                 if (_shake <= 0) _shakeAmp = 0;
             }
             else Cam.transform.position = _camBase;
@@ -296,9 +304,8 @@ namespace Pacto.Game
         {
             get
             {
-                var w = Cam.ScreenToWorldPoint(new Vector3(InputX.MousePos.x, InputX.MousePos.y, 10));
-                w -= Cam.transform.position - _camBase;
-                return D.FromWorld(w);
+                var m = InputX.MousePos;
+                return new Vector2((m.x - _screenRect.x) / _scale, (Screen.height - m.y - _screenRect.y) / _scale);
             }
         }
 

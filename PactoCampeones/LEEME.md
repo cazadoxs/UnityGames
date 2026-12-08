@@ -1,12 +1,17 @@
 # Pacto de Campeones
 
-Juego de cartas con combates automáticos para PC, hecho en **Unity 6** (6000.1.4f1). Es un juego original del género *draft auto-battler*: eliges cartas, montas un mazo de cuatro campeones y hechizos, y los ves luchar solos.
+Juego de cartas con combates automáticos para PC, hecho en **Unity 6** (6000.1.4f1) con **pixel art** y en **vertical**. Es un juego original del género *draft auto-battler*: eliges cartas, montas un mazo de cuatro y las ves luchar solas en un campo vertical, con tu ejército abajo y el rival arriba.
 
 ## Cómo se juega
 
 - **Draft:** cada ronda eliges 3 veces una carta entre 3. Tu mazo tiene 4 huecos.
   - Si coges una carta que ya tienes, sube de estrella (hasta 3) y se hace mucho más fuerte.
   - Con el mazo lleno, al coger otra distinta eliges cuál sustituir (clic derecho o Esc para cancelar).
+- **Tipos de carta:**
+  - Unidades: un campeón.
+  - Grupos: varias unidades con una sola carta (Banda de trasgos x3, Lanceros del norte x2).
+  - Hechizos: actúan solos durante el combate (meteoros, ventisca, bendición, maldición).
+  - Armas: el Barril explosivo se lanza desde tu base al grupo enemigo más denso.
 - **Combate:** los campeones luchan solos.
   - Tanques, luchadores y asesinos van delante; magos, tiradores y apoyos, detrás.
   - Cada ataque llena el maná; al llenarse, lanzan su habilidad.
@@ -42,18 +47,20 @@ Prueba automática: `PactoDeCampeones.exe -autotest -autotestOut capturas`. Jueg
 | `Assets/Pacto/Scripts/Core` | Reglas puras en C#, sin Unity: cartas, draft, combate determinista a 30 pasos por segundo, IA del draft |
 | `Assets/Pacto/Scripts/Game` | Pantallas, cartas, efectos, partículas, texto, sonido sintetizado y música |
 | `Assets/Pacto/Scripts/Editor` | Importador de texturas, creación de la escena y compilación |
-| `Assets/Pacto/Resources/Pacto` | Arte generado: campeones, cartas, iconos, efectos, fondos y fuente |
-| `Tools/Arte` | Scripts de Python (Pillow + NumPy) que dibujan todo el arte |
+| `Assets/Pacto/Resources/Pacto` | Pixel art generado: campeones (azul y rojo), cartas, iconos, efectos, fondos y fuente |
+| `Tools/PixelArt` | Scripts de Python (solo Pillow) que dibujan todo el pixel art a partir de mapas de caracteres |
 | `Tools/CoreTests` | Pruebas del núcleo sin Unity, con 300 partidas IA contra IA para el equilibrio |
 
 ## Regenerar el arte
 
 ```bash
-pip install pillow numpy
-python3 Tools/Arte/generar_arte.py
+pip install pillow
+python3 Tools/PixelArt/generar_pixelart.py
 ```
 
-El arte se dibuja con formas vectoriales a 4 veces el tamaño final, con degradados, brillos y contornos, y luego se reduce. `Tools/Arte/preview.jpg` muestra una hoja con todo.
+Cada sprite es un mapa de letras (una letra por color de la paleta), con contorno de 1 píxel añadido por código. Los campeones miden 24×24 y salen en versión azul (tuya) y roja (rival). `Tools/PixelArt/preview.png` muestra una hoja con todo.
+
+El juego se dibuja en una pantalla virtual de 270×480 píxeles que se escala a la ventana sin suavizado.
 
 ## Pruebas del núcleo
 
@@ -64,4 +71,4 @@ dotnet run --project Tools/CoreTests
 ## Créditos
 
 - Código, arte, sonido y música: generados para este proyecto.
-- Fuente: Inter Display ExtraBold, de Rasmus Andersson, con licencia SIL Open Font License 1.1. Se ha convertido en un atlas de imagen con `Tools/Arte/fuente.py`.
+- Fuente: pixel art de 5×7 dibujada a mano para el proyecto (`Tools/PixelArt/fuente.py`).

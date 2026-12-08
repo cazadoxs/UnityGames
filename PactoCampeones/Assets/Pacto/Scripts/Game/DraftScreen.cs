@@ -6,30 +6,29 @@ using UnityEngine;
 namespace Pacto.Game
 {
     /// <summary>
-    /// Fase de draft: tres veces por ronda se reparten cartas boca abajo, se voltean y eliges una.
-    /// Si ya la tenías, sube de estrella; si el mazo está lleno, eliges a quién sustituir.
+    /// Fase de draft en vertical: arriba se reparten las cartas, en medio se explica la que señalas,
+    /// abajo está tu mazo de 4 huecos y tus sinergias.
     /// </summary>
     public sealed class DraftScreen : GameScreen
     {
         enum St { Dealing, Choosing, Replacing, Busy, Done }
 
-        const float OfferY = 445, OfferScale = 0.95f, SlotY = 890, SlotScale = 0.6f;
-        static readonly float[] SlotX = { 560, 770, 980, 1190 };
+        const float OfferY = 108, SlotY = 296, InfoY = 196;
+        static readonly float[] SlotX = { 37, 101, 165, 229 };
 
         readonly Match _m;
         readonly Rng _aiRng;
         St _st = St.Busy;
         readonly List<CardView> _offer = new List<CardView>();
         readonly CardView[] _slots = new CardView[Loadout.Size];
-        readonly SpriteRenderer[] _slotBg = new SpriteRenderer[Loadout.Size];
         Hearts _myHearts, _rivalHearts;
-        Txt _round, _hint;
-        bool _tagOn;
+        Txt _hint, _infoName, _infoType, _infoDesc;
         readonly List<SpriteRenderer> _pips = new List<SpriteRenderer>();
         Button _reroll, _fight;
         Transform _syn;
         CardId _pendingId;
         int _hover = -1;
+        CardId? _shown;
         float _time, _auto, _ambient;
 
         PlayerState Me => _m.P(Team.Player);
@@ -37,50 +36,50 @@ namespace Pacto.Game
         public DraftScreen(Match m)
         {
             _m = m;
-            _aiRng = new Rng(m.Seed * 31 + 7);
+            _aiRng = new Rng(m.Seed * 31 + 7 + m.Round);
         }
 
         public override void Enter()
         {
             G.Sfx.Music("draft");
             _m.BeginRound();
-            // el rival elige en secreto
             DraftAI.DraftAll(_m, Team.Enemy, _m.Difficulty, _aiRng);
 
-            Gfx.Spr(Root, Art.Get("bg_draft"), D.W / 2, D.H / 2, 0, 1, "fondo");
-            var v = Gfx.Sized(Root, Art.Get("ui_vineta"), D.W / 2, D.H / 2, D.W, D.H, 2, false, "vineta");
-            v.color = new Color(1, 1, 1, 0.7f);
+            Gfx.Spr(Root, Art.Get("bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
 
             // barra superior
-            var top = Gfx.Nine(Root, Art.Panel, D.W / 2, 58, D.W + 60, 130, 50, false, "barra");
-            top.color = new Color(1, 1, 1, 0.95f);
-            new Txt(Root, "Tú", 50, 44, 36, D.Cyan, Align.Left, 55);
-            _myHearts = new Hearts(Root, 70, 92, Match.StartLives, 50, 56);
+            Gfx.Nine(Root, Art.Panel, D.W / 2, 12, D.W + 8, 28, 50, false, "barra");
+            new Txt(Root, "TÚ", 6, 7, 1, D.Cyan, Align.Left, 55);
+            _myHearts = new Hearts(Root, 10, 18, Match.StartLives, 56);
             _myHearts.Set(Me.Lives);
             var rv = _m.P(Team.Enemy);
-            new Txt(Root, rv.Name, D.W - 50, 44, 36, D.C("ff8a8a"), Align.Right, 55);
-            _rivalHearts = new Hearts(Root, D.W - 70, 92, Match.StartLives, 50, 56, true);
+            new Txt(Root, rv.Name, D.W - 6, 7, 1, D.C("ff9a9a"), Align.Right, 55);
+            _rivalHearts = new Hearts(Root, D.W - 10, 18, Match.StartLives, 56, true);
             _rivalHearts.Set(rv.Lives);
-            _round = new Txt(Root, "RONDA " + _m.Round, D.W / 2, 42, 52, D.Gold, Align.Center, 55);
+            new Txt(Root, "RONDA " + _m.Round, D.W / 2, 8, 1, D.Gold, Align.Center, 55);
             for (int i = 0; i < Match.DrawsPerRound; i++)
-                _pips.Add(Gfx.Sized(Root, Art.Get("i_estrella_vacia"), D.W / 2 - 50 + i * 50, 92, 40, 40, 56, false, "pip"));
-            _hint = new Txt(Root, "", D.W / 2, 166, 32, D.White, Align.Center, 60);
+                _pips.Add(Gfx.Spr(Root, Art.Get("i_estrella_vacia"), D.W / 2 - 11 + i * 11, 19, 56, 1, "pip"));
+            _hint = new Txt(Root, "", D.W / 2, 40, 1, D.White, Align.Center, 60, true, 256);
+
+            // panel de información
+            Gfx.Nine(Root, Art.PanelDark, D.W / 2, InfoY, 256, 58, 40, false, "info");
+            _infoName = new Txt(Root, "", 14, InfoY - 19, 1, D.Gold, Align.Left, 45);
+            _infoType = new Txt(Root, "", D.W - 14, InfoY - 19, 1, D.C("ffe9a0"), Align.Right, 45);
+            _infoDesc = new Txt(Root, "", D.W / 2, InfoY + 7, 1, D.White, Align.Center, 45, false, 240);
 
             // mazo
-            var deck = Gfx.Nine(Root, Art.PanelLight, 875, SlotY - 22, 920, 356, 40, false, "mazo");
-            deck.color = new Color(1, 1, 1, 0.9f);
-            new Txt(Root, "TU MAZO", 875, 714, 26, D.Gold, Align.Center, 45);
+            new Txt(Root, "TU MAZO", D.W / 2, 246, 1, D.Gold, Align.Center, 45);
+            Gfx.Nine(Root, Art.PanelDark, D.W / 2, SlotY, 262, 88, 38, false, "mazo");
             for (int i = 0; i < Loadout.Size; i++)
             {
-                _slotBg[i] = Gfx.Spr(Root, Art.Get("c_hueco"), SlotX[i], SlotY, 41, SlotScale, "hueco");
+                Gfx.Nine(Root, Art.Get("ui_hueco", 3), SlotX[i], SlotY, 58, 76, 40, false, "hueco");
                 var s = Me.Loadout.Slots[i];
                 if (s != null) _slots[i] = new CardView(Root, s.Id, s.Stars, SlotX[i], SlotY, 100 + i * 30, false);
-                _slots[i]?.Scale(SlotScale);
             }
 
-            _reroll = new Button(Root, "Cambiar", 200, SlotY, 260, 100, "morado", 300, 34);
-            _reroll.SetIcon(Art.Get("i_cambiar"), 50);
-            _fight = new Button(Root, "¡A COMBATIR!", D.W / 2, OfferY, 520, 140, "oro", 300, 56) { Hotkey = K.Enter };
+            _reroll = new Button(Root, "CAMBIAR", 66, 430, 110, 24, "morado", 300);
+            _reroll.SetIcon(Art.Get("i_cambiar"));
+            _fight = new Button(Root, "¡A LUCHAR!", D.W / 2, 430, 150, 30, "oro", 300, 2) { Hotkey = K.Enter };
             _fight.SetActive(false);
             BuildSynergies();
             UpdateTop();
@@ -89,62 +88,64 @@ namespace Pacto.Game
 
         IEnumerator RoundIntro()
         {
-            yield return new WaitForSeconds(0.2f);
+            yield return new WaitForSeconds(0.15f);
             if (Me.Comeback)
             {
                 G.Sfx.Play(Snd.Spell);
-                yield return Banner.Show(Root, "¡REMONTADA!", "oro", 420, 0.9f, 76, "+1 opción por elección" + (Me.Rerolls > 0 ? " y cambio de cartas" : ""));
+                yield return Banner.Show(Root, "¡REMONTADA!", "oro", 108, 0.9f, 2, Me.Rerolls > 0 ? "+1 OPCIÓN Y CAMBIO DE CARTAS" : "+1 OPCIÓN POR ELECCIÓN");
             }
             else
             {
                 G.Sfx.Play(Snd.Whoosh);
-                yield return Banner.Show(Root, "RONDA " + _m.Round, "azul", 420, 0.6f, 80, "Elige 3 cartas");
+                yield return Banner.Show(Root, "RONDA " + _m.Round, "azul", 108, 0.6f, 2, "ELIGE 3 CARTAS");
             }
             yield return Deal();
         }
 
         // ---------------------------------------------------------------- reparto
+        float OfferX(int i, int n)
+        {
+            float gap = n >= 4 ? 64 : 86;
+            return D.W / 2 + (i - (n - 1) / 2f) * gap;
+        }
+
+        bool BigOffer => Me.Offer.Count < 4;
+
         IEnumerator Deal()
         {
             _st = St.Dealing;
             ClearOffer();
             var ids = Me.Offer;
             int n = ids.Count;
-            float gap = n >= 4 ? 320 : 360;
-            float scale = n >= 4 ? 0.86f : OfferScale;
             for (int i = 0; i < n; i++)
             {
-                var cv = new CardView(Root, ids[i], StarsIfPicked(ids[i]), D.W / 2, -300, 600 + i * 40);
+                var cv = new CardView(Root, ids[i], StarsIfPicked(ids[i]), D.W / 2, -80, 600 + i * 40, n < 4);
                 cv.SetFace(false);
-                cv.Scale(scale);
                 _offer.Add(cv);
             }
             for (int i = 0; i < n; i++)
             {
-                var cv = _offer[i];
-                var to = new Vector2(D.W / 2 + (i - (n - 1) / 2f) * gap, OfferY);
                 G.Sfx.Play(Snd.Deal, 0.8f, 0);
-                Run(Fly(cv, new Vector2(D.W / 2, -260), to, scale, scale, 0.38f, -60, Random.Range(-14f, 14f)));
-                yield return new WaitForSeconds(0.09f);
+                Run(Fly(_offer[i], new Vector2(D.W / 2, -70), new Vector2(OfferX(i, n), OfferY), 0.3f, -10));
+                yield return new WaitForSeconds(0.08f);
             }
-            yield return new WaitForSeconds(0.35f);
-            for (int i = 0; i < n; i++)
+            yield return new WaitForSeconds(0.3f);
+            foreach (var cv in _offer)
             {
-                var cv = _offer[i];
-                Run(cv.Flip(0.28f, scale));
+                Run(cv.Flip(0.22f));
                 G.Sfx.Play(Snd.Pick, 0.35f, 0);
                 var p = Gfx.Pos(cv.Root);
                 var rar = Cards.Get(cv.Id).Rarity;
                 if (rar != Rarity.Comun)
                 {
-                    var c = rar == Rarity.Epica ? D.C("d070ff") : D.C("50b0ff");
-                    G.Fx.Burst(p, rar == Rarity.Epica ? 26 : 14, Pfx.Magic(c).Bigger(1.3f).At(1300));
-                    Run(Tw.Pulse(Root, Art.Get("fx_anillo"), p, c, 100, 520, 0.5f, 1299));
+                    var c = rar == Rarity.Epica ? D.C("e080ff") : D.C("60b8ff");
+                    G.Fx.Burst(p, rar == Rarity.Epica ? 24 : 12, Pfx.Magic(c).At(1300));
+                    Run(Tw.Pulse(Root, Art.Get("fx_anillo"), p, c, 20, 110, 0.45f, 1299));
                     if (rar == Rarity.Epica) G.Sfx.Play(Snd.Sparkle, 0.7f);
                 }
-                yield return new WaitForSeconds(0.08f);
+                yield return new WaitForSeconds(0.07f);
             }
-            yield return new WaitForSeconds(0.25f);
+            yield return new WaitForSeconds(0.2f);
             _st = St.Choosing;
             UpdateTop();
         }
@@ -162,25 +163,21 @@ namespace Pacto.Game
             _hover = -1;
         }
 
-        /// <summary>Vuelo con arco, cambio de escala y algo de giro.</summary>
-        IEnumerator Fly(CardView cv, Vector2 from, Vector2 to, float s0, float s1, float time, float arc = -80, float spin = 0)
+        IEnumerator Fly(CardView cv, Vector2 from, Vector2 to, float time, float arc = -20, float s0 = 1, float s1 = 1)
         {
             float e = 0;
             while (e < time && cv.Root != null)
             {
                 e += Time.deltaTime;
                 float k = Ease.OutCubic(e / time);
-                var p = Vector2.LerpUnclamped(from, to, k) + new Vector2(0, arc * Mathf.Sin(k * Mathf.PI));
-                cv.Root.position = D.P(p);
+                cv.Root.position = D.P(Vector2.LerpUnclamped(from, to, k) + new Vector2(0, arc * Mathf.Sin(k * Mathf.PI)));
                 float s = Mathf.Lerp(s0, s1, k);
                 cv.Root.localScale = new Vector3(s, s, 1);
-                cv.Root.rotation = Quaternion.Euler(0, 0, spin * (1 - k));
                 yield return null;
             }
             if (cv.Root == null) yield break;
             cv.Root.position = D.P(to);
             cv.Root.localScale = new Vector3(s1, s1, 1);
-            cv.Root.rotation = Quaternion.identity;
         }
 
         // ---------------------------------------------------------------- entrada
@@ -190,8 +187,8 @@ namespace Pacto.Game
             _ambient -= dt;
             if (_ambient <= 0)
             {
-                _ambient = 0.25f;
-                G.Fx.Emit(new Vector2(Random.Range(0, D.W), D.H + 10), new Vector2(Random.Range(-10, 10), Random.Range(-60, -20)), Pfx.Firefly.With(D.C("e0c0ff", 0.7f), D.C("8060ff", 0)).At(3));
+                _ambient = 0.3f;
+                G.Fx.Emit(new Vector2(Random.Range(0, D.W), D.H + 4), new Vector2(Random.Range(-2, 2), Random.Range(-14, -6)), Pfx.Firefly.With(D.C("ffd890", 0.8f), D.C("ff9040", 0)).At(3));
             }
 
             if (_reroll.Tick(G, dt) && _st == St.Choosing && _m.CanReroll(Team.Player))
@@ -202,29 +199,19 @@ namespace Pacto.Game
             }
             if (_fight.Tick(G, dt) && _st == St.Done) StartBattle();
 
-            if (_st == St.Choosing) Choosing(dt);
-            else if (_st == St.Replacing) Replacing(dt);
-            else HideTag();
+            if (_st == St.Choosing) Choosing();
+            else if (_st == St.Replacing) Replacing();
 
-            // animación suave de reposo de las cartas ofrecidas
             if (_st == St.Choosing)
             {
-                float scale = _offer.Count >= 4 ? 0.86f : OfferScale;
                 for (int i = 0; i < _offer.Count; i++)
                 {
                     var cv = _offer[i];
-                    float gap = _offer.Count >= 4 ? 320 : 360;
-                    float tx = D.W / 2 + (i - (_offer.Count - 1) / 2f) * gap;
-                    float lift = i == _hover ? -36 : Mathf.Sin(_time * 2 + i) * 6;
-                    var cur = Gfx.Pos(cv.Root);
-                    var target = new Vector2(tx, OfferY + lift);
-                    cv.Root.position = D.P(Vector2.Lerp(cur, target, 1 - Mathf.Exp(-dt * 14)));
-                    float ts = i == _hover ? scale * 1.07f : scale;
-                    float s = Mathf.Lerp(cv.Root.localScale.x, ts, 1 - Mathf.Exp(-dt * 14));
-                    cv.Root.localScale = new Vector3(s, s, 1);
+                    float lift = i == _hover ? -6 : Mathf.Round(Mathf.Sin(_time * 2.5f + i * 1.3f));
+                    cv.Root.position = D.P(OfferX(i, _offer.Count), OfferY + lift);
                     var rar = Cards.Get(cv.Id).Rarity;
                     var gc = rar == Rarity.Epica ? D.C("c060ff") : rar == Rarity.Rara ? D.C("4aa0ff") : D.C("fff0c0");
-                    gc.a = (i == _hover ? 0.75f : rar == Rarity.Comun ? 0 : 0.28f + 0.1f * Mathf.Sin(_time * 3 + i));
+                    gc.a = i == _hover ? 0.8f : rar == Rarity.Comun ? 0 : 0.3f + 0.1f * Mathf.Sin(_time * 3 + i);
                     cv.SetGlow(gc);
                 }
             }
@@ -232,7 +219,21 @@ namespace Pacto.Game
             if (G.AutoPlay) AutoTick(dt);
         }
 
-        void Choosing(float dt)
+        void ShowInfo(CardId id)
+        {
+            if (_shown == id) return;
+            _shown = id;
+            var d = Cards.Get(id);
+            _infoName.Set(d.Name);
+            _infoName.SetColor(D.FactionColor(d.Faction));
+            string type = d.IsSpell ? (d.Ability == "Arma" ? "ARMA" : "HECHIZO") : Cards.RoleName(d.Role) + (d.Count > 1 ? " x" + d.Count : "");
+            _infoType.Set(type + " - " + Cards.RarityName(d.Rarity));
+            string desc = d.IsSpell ? d.AbilityDesc : (d.ManaMax > 0 ? d.Ability + ": " + d.AbilityDesc : "");
+            if (!string.IsNullOrEmpty(d.Passive)) desc = (desc.Length > 0 ? desc + " " : "") + d.Passive;
+            _infoDesc.Set(desc);
+        }
+
+        void Choosing()
         {
             var m = G.Mouse;
             int hv = -1;
@@ -240,39 +241,33 @@ namespace Pacto.Game
                 if (_offer[i].Contains(m)) { hv = i; break; }
             if (hv != _hover && hv >= 0) G.Sfx.Play(Snd.Hover, 0.6f);
             _hover = hv;
-
             if (hv >= 0)
             {
                 var id = _offer[hv].Id;
-                var p = Gfx.Pos(_offer[hv].Root);
-                var name = Cards.Get(id).Name;
+                ShowInfo(id);
                 int have = Me.Loadout.IndexOf(id);
-                if (have >= 0) ShowTag($"Mejorar: {name} pasa a {Me.Loadout.Slots[have].Stars + 1} estrellas", D.Gold);
-                else if (Me.Loadout.Full) ShowTag($"Sustituir: {name} ocupará el hueco de otra carta", D.C("ff9a9a"));
-                else ShowTag($"Nueva: {name} entra en tu mazo", D.C("a0ffb0"));
+                if (have >= 0) Hint($"MEJORAR A {Me.Loadout.Slots[have].Stars + 1} ESTRELLAS", D.Gold);
+                else if (Me.Loadout.Full) Hint("SUSTITUIRÁ A UNA CARTA DE TU MAZO", D.C("ff9a9a"));
+                else Hint("NUEVA CARTA PARA TU MAZO", D.C("a0ffb0"));
+                if (G.Click)
+                {
+                    G.ConsumeClick();
+                    Choose(hv, -1);
+                }
             }
-            else HideTag();
-
-            if (hv >= 0 && G.Click)
+            else
             {
-                G.ConsumeClick();
-                Choose(hv, -1);
+                UpdateTop();
+                // en el mazo también se puede consultar
+                for (int i = 0; i < Loadout.Size; i++)
+                    if (_slots[i] != null && _slots[i].Contains(m)) ShowInfo(_slots[i].Id);
             }
         }
 
-        /// <summary>Al pasar por encima de una carta, la línea de ayuda explica qué pasará al cogerla.</summary>
-        void ShowTag(string s, Color c)
+        void Hint(string s, Color c)
         {
-            _tagOn = true;
-            if (_hint.Text != s) _hint.Set(s);
+            if (_hint.Text != s.ToUpperInvariant()) _hint.Set(s);
             _hint.SetColor(c);
-        }
-
-        void HideTag()
-        {
-            if (!_tagOn) return;
-            _tagOn = false;
-            UpdateTop();
         }
 
         void Choose(int index, int replaceSlot)
@@ -282,21 +277,18 @@ namespace Pacto.Game
             {
                 _pendingId = id;
                 _st = St.Replacing;
-                _hint.Set("Elige qué carta de tu mazo sustituir (clic derecho para cancelar)");
-                _hint.SetColor(D.C("ffb0b0"));
+                Hint("TOCA LA CARTA DEL MAZO QUE QUIERES SUSTITUIR (CLIC DERECHO: CANCELAR)", D.C("ffb0b0"));
                 G.Sfx.Play(Snd.Click);
                 return;
             }
             var outcome = _m.Pick(Team.Player, id, replaceSlot, out int slot);
             if (outcome == PickOutcome.Invalid) { G.Sfx.Play(Snd.Error); return; }
             _st = St.Busy;
-            HideTag();
             Run(PickAnim(index, slot, outcome));
         }
 
-        void Replacing(float dt)
+        void Replacing()
         {
-            HideTag();
             var m = G.Mouse;
             int over = -1;
             for (int i = 0; i < Loadout.Size; i++)
@@ -304,12 +296,10 @@ namespace Pacto.Game
                 var cv = _slots[i];
                 if (cv == null) continue;
                 bool h = cv.Contains(m);
-                if (h) over = i;
-                float wob = Mathf.Sin(_time * 18 + i) * (h ? 4 : 1.5f);
-                cv.Root.rotation = Quaternion.Euler(0, 0, wob);
-                cv.SetGlow(D.C("ff4040", h ? 0.8f : 0.3f));
+                if (h) { over = i; ShowInfo(cv.Id); }
+                cv.Root.position = D.P(SlotX[i] + ((int)(_time * 20 + i) % 2 == 0 && h ? 1 : 0), SlotY + (h ? -3 : 0));
+                cv.SetGlow(D.C("ff4040", h ? 0.9f : 0.35f));
             }
-            // la carta elegida queda resaltada
             for (int i = 0; i < _offer.Count; i++)
                 _offer[i].SetGlow(_offer[i].Id == _pendingId ? D.C("ffd040", 0.8f) : Color.clear);
 
@@ -331,11 +321,11 @@ namespace Pacto.Game
 
         void EndReplace()
         {
-            foreach (var cv in _slots)
+            for (int i = 0; i < Loadout.Size; i++)
             {
-                if (cv == null) continue;
-                cv.Root.rotation = Quaternion.identity;
-                cv.SetGlow(Color.clear);
+                if (_slots[i] == null) continue;
+                _slots[i].Root.position = D.P(SlotX[i], SlotY);
+                _slots[i].SetGlow(Color.clear);
             }
         }
 
@@ -346,9 +336,9 @@ namespace Pacto.Game
             {
                 var p = Gfx.Pos(cv.Root);
                 G.Fx.Burst(p, 10, Pfx.Smoke.At(1300));
-                Run(Fly(cv, p, new Vector2(p.x, -300), cv.Root.localScale.x, cv.Root.localScale.x * 0.8f, 0.3f, 0, Random.Range(-30, 30)));
+                Run(Fly(cv, p, new Vector2(p.x, -80), 0.25f, 0));
             }
-            yield return new WaitForSeconds(0.32f);
+            yield return new WaitForSeconds(0.28f);
             yield return Deal();
         }
 
@@ -357,11 +347,10 @@ namespace Pacto.Game
         {
             var chosen = _offer[index];
             _offer.RemoveAt(index);
-            // las demás se van
             foreach (var cv in _offer)
             {
                 var p = Gfx.Pos(cv.Root);
-                Run(Fly(cv, p, new Vector2(p.x + (p.x < D.W / 2 ? -500 : 500), p.y - 200), cv.Root.localScale.x, 0.5f, 0.35f, 0, Random.Range(-40, 40)));
+                Run(Fly(cv, p, new Vector2(p.x + (p.x < D.W / 2 ? -200 : 200), p.y - 40), 0.3f, 0));
             }
             var others = new List<CardView>(_offer);
             _offer.Clear();
@@ -372,10 +361,8 @@ namespace Pacto.Game
             chosen.SetGlow(D.C("ffe080", 0.8f));
             G.Sfx.Play(outcome == PickOutcome.Upgraded ? Snd.Whoosh : Snd.Pick);
             G.Fx.Burst(from, 16, Pfx.Magic(D.Gold).At(1300));
-            // pequeño salto antes de volar
-            yield return Tw.Scale(chosen.Root, chosen.Root.localScale.x, chosen.Root.localScale.x * 1.12f, 0.12f, Ease.OutCubic);
             SetOrder(chosen, 1500);
-            yield return Fly(chosen, from, to, chosen.Root.localScale.x, SlotScale, 0.42f, -120, 0);
+            yield return Fly(chosen, from, to, 0.38f, -30, 1, chosen.W > 60 ? 58f / 76f : 1);
             foreach (var o in others) o.Destroy();
 
             if (outcome == PickOutcome.Upgraded)
@@ -384,16 +371,21 @@ namespace Pacto.Game
                 var cv = _slots[slot];
                 int stars = Me.Loadout.Slots[slot].Stars;
                 G.Sfx.Play(Snd.Upgrade);
-                G.Flash(D.C("fff0a0", 0.35f), 0.25f);
-                G.Shake(0.15f, 6);
+                G.Flash(D.C("fff0a0", 0.35f), 0.2f);
+                G.Shake(0.15f, 2);
                 cv.SetStars(stars);
                 var sp = cv.StarPos(stars - 1);
-                G.Fx.Burst(sp, 30, Pfx.Sparks.With(Color.white, D.C("ffc020", 0)).At(1400));
-                G.Fx.Burst(to, 24, Pfx.Magic(D.Gold).Bigger(1.6f).At(1400));
-                Run(Tw.Pulse(Root, Art.Get("fx_anillo"), to, D.C("ffd040"), 80, 460, 0.55f, 1399));
-                Run(Tw.Pulse(Root, Art.Get("i_estrella"), sp, Color.white, 40, 160, 0.5f, 1401, true, 200));
-                Run(Tw.Pop(Root, stars == Cards.MaxStars ? "¡MÁXIMO!" : stars + " ESTRELLAS", new Vector2(to.x, to.y - 170), 60, D.Gold, 1.1f));
-                yield return Tw.Scale(cv.Root, SlotScale * 1.35f, SlotScale, 0.45f, Ease.OutElastic);
+                G.Fx.Burst(sp, 24, Pfx.Sparks.With(Color.white, D.C("ffc020")).At(1400));
+                G.Fx.Burst(to, 20, Pfx.Magic(D.Gold).At(1400));
+                Run(Tw.Pulse(Root, Art.Get("fx_anillo"), to, D.C("ffd040"), 20, 100, 0.5f, 1399));
+                Run(Tw.Pop(Root, stars == Cards.MaxStars ? "¡MÁXIMO!" : stars + " ESTRELLAS", new Vector2(to.x, to.y - 48), 1, D.Gold, 1.1f));
+                for (int k = 0; k < 3; k++)
+                {
+                    cv.Root.position = D.P(to.x, to.y - 4);
+                    yield return new WaitForSeconds(0.05f);
+                    cv.Root.position = D.P(to);
+                    yield return new WaitForSeconds(0.05f);
+                }
             }
             else
             {
@@ -401,18 +393,16 @@ namespace Pacto.Game
                 {
                     var old = _slots[slot];
                     G.Sfx.Play(Snd.Replace);
-                    G.Fx.Burst(to, 22, Pfx.Smoke.Bigger(1.4f).At(1300));
-                    Run(Fly(old, to, new Vector2(to.x, to.y + 400), SlotScale, SlotScale * 0.7f, 0.35f, 60, 30));
-                    Run(DestroyLater(old, 0.4f));
+                    G.Fx.Burst(to, 20, Pfx.Smoke.At(1300));
+                    Run(Fly(old, to, new Vector2(to.x, to.y + 160), 0.3f, 10));
+                    Run(DestroyLater(old, 0.35f));
                 }
                 chosen.Destroy();
                 var s = Me.Loadout.Slots[slot];
-                var nv = new CardView(Root, s.Id, s.Stars, to.x, to.y, 100 + slot * 30, false);
-                _slots[slot] = nv;
+                _slots[slot] = new CardView(Root, s.Id, s.Stars, to.x, to.y, 100 + slot * 30, false);
                 G.Sfx.Play(Snd.Drop);
-                G.Fx.Burst(to, 12, Pfx.Dust.At(1300));
-                Run(Tw.Pulse(Root, Art.Glow, to, D.FactionColor(Cards.Get(s.Id).Faction), 100, 420, 0.4f, 99));
-                yield return Tw.Scale(nv.Root, SlotScale * 1.25f, SlotScale, 0.35f);
+                G.Fx.Burst(to + new Vector2(0, 30), 10, Pfx.Dust.At(1300));
+                Run(Tw.Pulse(Root, Art.Glow, to, D.FactionColor(Cards.Get(s.Id).Faction), 30, 110, 0.4f, 99));
             }
 
             BuildSynergies();
@@ -440,11 +430,12 @@ namespace Pacto.Game
         {
             _st = St.Done;
             UpdateTop();
-            _hint.Set("¡Mazo listo! Tu rival también ha elegido.");
-            _hint.SetColor(D.C("a0ffb0"));
+            Hint("¡MAZO LISTO! TU RIVAL TAMBIÉN HA ELEGIDO", D.C("a0ffb0"));
             _fight.SetActive(true);
+            _fight.SetPos(D.W / 2, OfferY);
             G.Sfx.Play(Snd.RoundWin, 0.7f);
-            yield return Tw.Scale(_fight.Root, 0.3f, 1f, 0.45f);
+            G.Fx.Burst(new Vector2(D.W / 2, OfferY), 24, Pfx.Magic(D.Gold).At(1300));
+            yield return null;
         }
 
         void StartBattle()
@@ -458,47 +449,40 @@ namespace Pacto.Game
         void UpdateTop()
         {
             for (int i = 0; i < _pips.Count; i++)
-            {
-                bool done = i < Me.Picks;
-                _pips[i].sprite = Art.Get(done ? "i_estrella" : "i_estrella_vacia");
-            }
-            bool canRe = _m.CanReroll(Team.Player);
+                _pips[i].sprite = Art.Get(i < Me.Picks ? "i_estrella" : "i_estrella_vacia");
             _reroll.SetActive(Me.Rerolls > 0 && _st != St.Done);
-            _reroll.Enabled = canRe && _st == St.Choosing;
-            _reroll.SetText($"Cambiar ({Me.Rerolls})");
-            _reroll.SetIcon(Art.Get("i_cambiar"), 50);
+            _reroll.Enabled = _m.CanReroll(Team.Player) && _st == St.Choosing;
+            _reroll.SetText($"CAMBIAR ({Me.Rerolls})");
             if (_st != St.Done && _st != St.Replacing)
-            {
-                _hint.Set($"Elección {Mathf.Min(Me.Picks + 1, Match.DrawsPerRound)} de {Match.DrawsPerRound}: elige una carta");
-                _hint.SetColor(D.White);
-            }
+                Hint($"ELECCIÓN {Mathf.Min(Me.Picks + 1, Match.DrawsPerRound)} DE {Match.DrawsPerRound}: ELIGE UNA CARTA", D.White);
         }
 
         void BuildSynergies()
         {
             if (_syn != null) Object.Destroy(_syn.gameObject);
-            _syn = Gfx.Group(Root, "sinergias", 1620, SlotY);
-            Gfx.Nine(_syn, Art.Panel, 0, 0, 500, 320, 40, true);
-            new Txt(_syn, "SINERGIAS", 0, -128, 28, D.Gold, Align.Center, 45, true, 0, true);
-            int row = 0;
+            _syn = Gfx.Group(Root, "sinergias", 0, 0);
+            new Txt(_syn, "SINERGIAS", D.W / 2, 352, 1, D.Gold, Align.Center, 45);
+            int i = 0;
             foreach (Faction f in System.Enum.GetValues(typeof(Faction)))
             {
                 int n = Me.Loadout.FactionCount(f);
                 int lv = Cards.SynergyLevel(n);
-                float y = -72 + row * 62;
-                var em = Gfx.Sized(_syn, Art.Emblem(f), -200, y, 52, 52, 44, true);
-                var c = D.FactionColor(f);
-                if (lv == 0) { em.color = new Color(0.5f, 0.5f, 0.6f, 0.6f); c = new Color(0.62f, 0.58f, 0.75f); }
-                new Txt(_syn, $"{Cards.FactionName(f)} {n}/4", -165, y - 12, 24, c, Align.Left, 45, true, 0, true);
-                string desc = lv > 0 ? Cards.SynergyDesc(f, lv) : "2: " + Cards.SynergyDesc(f, 1);
-                new Txt(_syn, desc, -165, y + 14, 18, lv > 0 ? D.White : D.C("a9a3c4"), Align.Left, 45, false, 400, true);
+                float x = 37 + i * 64;
+                Gfx.Nine(_syn, lv > 0 ? Art.Panel : Art.PanelDark, x, 382, 60, 40, 40);
+                var em = Gfx.Spr(_syn, Art.Emblem(f), x - 18, 374, 44);
+                var c = lv > 0 ? D.FactionColor(f) : D.Grey;
+                if (lv == 0) em.color = new Color(0.6f, 0.6f, 0.7f, 0.7f);
+                new Txt(_syn, n + "/4", x + 10, 374, 1, c, Align.Center, 45);
+                string bonus = lv == 0 ? "2: BONUS" : f == Faction.Llama ? (lv == 1 ? "+15% ATQ" : "+35% ATQ") : f == Faction.Raiz ? (lv == 1 ? "+20% VIDA" : "+45% VIDA")
+                    : f == Faction.Escarcha ? (lv == 1 ? "FRENA 20%" : "FRENA 40%") : (lv == 1 ? "ROBO 15%" : "ROBO 35%");
+                new Txt(_syn, bonus, x, 391, 1, lv > 0 ? D.White : D.Grey, Align.Center, 45);
                 if (lv > 0)
                 {
-                    var g = Gfx.Sized(_syn, Art.Glow, -200, y, 120, 120, 43, true);
+                    var g = Gfx.Sized(_syn, Art.Glow, x - 18, 374, 28, 28, 43);
                     g.sharedMaterial = Art.Additive;
-                    g.color = new Color(c.r, c.g, c.b, 0.5f);
+                    g.color = new Color(c.r, c.g, c.b, 0.6f);
                 }
-                row++;
+                i++;
             }
         }
 

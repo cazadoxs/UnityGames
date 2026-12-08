@@ -5,10 +5,11 @@ using UnityEngine;
 
 namespace Pacto.Game
 {
-    /// <summary>Botón 9-slice con texto, que crece al pasar el ratón y se hunde al pulsar.</summary>
+    /// <summary>Botón 9-slice pixel: se ilumina al pasar el ratón y se hunde 2 píxeles al pulsar.</summary>
     public sealed class Button
     {
         public readonly Transform Root;
+        readonly Transform _face;
         readonly SpriteRenderer _bg;
         readonly Txt _label;
         readonly string _color;
@@ -16,49 +17,56 @@ namespace Pacto.Game
         public float W, H;
         public bool Enabled = true;
         public bool Hover { get; private set; }
-        float _scale = 1, _press;
+        float _press;
         bool _wasHover;
         public K? Hotkey;
 
-        public Button(Transform parent, string text, float x, float y, float w, float h, string color = "verde", int order = 1000, float textSize = 40)
+        public Button(Transform parent, string text, float x, float y, float w, float h, string color = "verde", int order = 1000, int textSize = 1)
         {
             Root = Gfx.Group(parent, "btn");
             Root.position = D.P(x, y);
             W = w; H = h;
             _color = color;
-            var sh = Gfx.Sized(Root, Art.Get("ui_sombra"), 0, h * 0.42f, w * 1.05f, 40, order - 1, true, "sombra");
-            sh.color = new Color(0, 0, 0, 0.55f);
-            _bg = Gfx.Nine(Root, Art.Button(color), 0, 0, w, h, order, true, "fondo");
-            _label = new Txt(Root, text, 0, -4, textSize, Color.white, Align.Center, order + 2, true, w - 40, true);
+            _face = Gfx.Group(Root, "cara", 0, 0, true);
+            _bg = Gfx.Nine(_face, Art.Button(color), 0, 0, w, h, order, true, "fondo");
+            _label = new Txt(_face, text, 0, -1, textSize, Color.white, Align.Center, order + 2, true, 0, true);
         }
 
-        public void SetText(string s) => _label.Set(s);
-
-        public void SetIcon(Sprite s, float size = 54)
+        public void SetText(string s)
         {
-            if (_icon == null) _icon = Gfx.Spr(Root, s, 0, 0, _bg.sortingOrder + 2, 1, "icono", true);
+            _label.Set(s);
+            if (_icon != null) LayoutIcon();
+        }
+
+        public void SetIcon(Sprite s)
+        {
+            if (_icon == null) _icon = Gfx.Spr(_face, s, 0, 0, _bg.sortingOrder + 2, 1, "icono", true);
             _icon.sprite = s;
-            Gfx.SetSize(_icon, size, size);
-            float tw = _label.Width;
-            _icon.transform.localPosition = D.L(-(tw + size + 10) / 2 + size / 2, -4);
-            _label.SetLocal(size / 2 + 5, -4);
+            LayoutIcon();
+        }
+
+        void LayoutIcon()
+        {
+            float iw = _icon.sprite.rect.width;
+            float total = iw + 3 + _label.Width;
+            _icon.transform.localPosition = D.L(-total / 2 + iw / 2, -1);
+            _label.SetLocal(-total / 2 + iw + 3 + _label.Width / 2, -1);
         }
 
         public void SetPos(float x, float y) => Root.position = D.P(x, y);
         public void SetActive(bool on) => Root.gameObject.SetActive(on);
         public bool Active => Root.gameObject.activeSelf;
 
-        /// <summary>Actualiza el botón y devuelve true si se ha pulsado este frame.</summary>
         public bool Tick(GameRoot g, float dt)
         {
             if (!Root.gameObject.activeInHierarchy) return false;
             var c = Gfx.Pos(Root);
-            float sc = Root.lossyScale.x;
             var m = g.Mouse;
-            Hover = Enabled && !g.Transitioning && Mathf.Abs(m.x - c.x) < W * sc / 2 && Mathf.Abs(m.y - c.y) < H * sc / 2;
+            Hover = Enabled && !g.Transitioning && Mathf.Abs(m.x - c.x) <= W / 2 && Mathf.Abs(m.y - c.y) <= H / 2;
             if (Hover && !_wasHover) g.Sfx.Play(Snd.Hover, 0.5f);
             _wasHover = Hover;
             _bg.sprite = Art.Button(Enabled ? _color : "gris");
+            _bg.color = Hover ? new Color(1.15f, 1.15f, 1.15f) : Color.white;
             _label.SetAlpha(Enabled ? 1 : 0.6f);
             bool clicked = (Hover && g.Click) || (Enabled && Hotkey.HasValue && InputX.Down(Hotkey.Value) && !g.Transitioning);
             if (clicked)
@@ -68,73 +76,83 @@ namespace Pacto.Game
                 g.Sfx.Play(Snd.Click);
             }
             _press -= dt;
-            float target = _press > 0 ? 0.93f : Hover ? 1.06f : 1f;
-            _scale = Mathf.Lerp(_scale, target, 1 - Mathf.Exp(-dt * 18));
-            Root.localScale = new Vector3(_scale, _scale, 1);
+            _face.localPosition = D.L(0, _press > 0 ? 2 : Hover ? -1 : 0);
             return clicked;
         }
     }
 
-    /// <summary>Una carta dibujada: cuerpo de facción, marco de rareza, ilustración, nombre, estrellas, stats y texto.</summary>
+    /// <summary>
+    /// Carta pixel. Grande (76x100): ilustración, nombre, vida y ataque. Pequeña (58x76, para el mazo): ilustración y stats.
+    /// </summary>
     public sealed class CardView
     {
-        public const float W = 300, H = 420;
         public readonly Transform Root;
         readonly Transform _front, _back;
         readonly SpriteRenderer _glow;
         public CardId Id { get; private set; }
         public int Stars { get; private set; }
+        public readonly float W, H;
+        readonly bool _big;
         readonly List<SpriteRenderer> _stars = new List<SpriteRenderer>();
-        readonly Txt _hp, _atk, _name;
+        Txt _hp, _atk;
         bool _faceUp = true;
-        int _order;
+        readonly int _order;
 
-        public CardView(Transform parent, CardId id, int stars, float x, float y, int order = 500, bool details = true)
+        public CardView(Transform parent, CardId id, int stars, float x, float y, int order = 500, bool big = true)
         {
             Id = id;
-            Stars = stars;
+            _big = big;
             _order = order;
+            W = big ? 76 : 58;
+            H = big ? 100 : 76;
             var d = Cards.Get(id);
             Root = Gfx.Group(parent, "carta_" + id);
             Root.position = D.P(x, y);
 
-            _glow = Gfx.Sized(Root, Art.Glow, 0, 0, W * 1.7f, H * 1.5f, order - 2, true, "brillo");
+            _glow = Gfx.Sized(Root, Art.Glow, 0, 0, W * 1.6f, H * 1.4f, order - 2, true, "brillo");
             _glow.sharedMaterial = Art.Additive;
             _glow.color = Color.clear;
-            var sh = Gfx.Sized(Root, Art.Get("ui_sombra"), 0, H / 2 - 6, W * 1.1f, 60, order - 1, true, "sombra");
-            sh.color = new Color(0, 0, 0, 0.6f);
+            var sh = Gfx.Rect(Root, -W / 2 + 2, -H / 2 + 3, W, H, new Color(0, 0, 0, 0.45f), order - 1, true, "sombra");
 
             _front = Gfx.Group(Root, "frente", 0, 0, true);
-            Gfx.Spr(_front, Art.CardBody(d.Faction), 0, 0, order, 1, "cuerpo", true);
-            // ilustración en la ventana superior (10..290 x 10..262)
-            var art = Gfx.Spr(_front, Art.CardArt(id), 0, -74, order + 1, 1, "arte", true);
-            if (d.IsSpell) Gfx.SetSize(art, 276, 248);
-            else Gfx.SetSize(art, 240, 240);
-            Gfx.Spr(_front, Art.CardBorder(d.Rarity), 0, 0, order + 3, 1, "marco", true);
-            var em = Gfx.Sized(_front, Art.Emblem(d.Faction), -112, -172, 64, 64, order + 4, true, "emblema");
-
-            _name = new Txt(_front, d.Name, 0, 84, d.Name.Length > 15 ? 25 : 30, Color.white, Align.Center, order + 5, true, 270, true);
-            if (details)
+            Gfx.Nine(_front, Art.CardBody(d.Faction), 0, 0, W, H, order, true, "cuerpo");
+            // ventana de la ilustración
+            float aw = W - 10, ah = big ? 52 : 50, top = -H / 2 + 6;
+            Gfx.Rect(_front, -aw / 2 - 1, top - 1, aw + 2, ah + 2, D.Ink, order + 1, true, "marco_arte");
+            Gfx.Sized(_front, Art.CardBack(d.Faction), 0, top + ah / 2, aw, ah, order + 2, true, "fondo_arte");
+            var art = Gfx.Spr(_front, Art.CardArt(id), 0, top + ah - (d.IsSpell ? 2 : 0), order + 3, 2, "arte", true);
+            if (d.Count > 1)
             {
-                string desc = d.IsSpell ? d.AbilityDesc : $"{d.Ability}: {d.AbilityDesc}";
-                if (!string.IsNullOrEmpty(d.Passive)) desc = d.Passive + " " + (d.ManaMax > 0 ? desc : "");
-                var t = new Txt(_front, desc, 0, 148, 17, D.C("efe6ff"), Align.Center, order + 5, false, 262, true);
-                t.LineSpacing = 1.05f;
-                t.Set(desc);
-                if (t.Height > 92) t.SetSize(15);
-                new Txt(_front, d.IsSpell ? "HECHIZO" : Cards.RoleName(d.Role).ToUpperInvariant(), 0, 112, 15, D.C("ffe9a0"), Align.Center, order + 5, true, 0, true);
+                // las cartas de grupo enseñan a sus compañeros detrás
+                for (int k = 0; k < Mathf.Min(2, d.Count - 1); k++)
+                {
+                    var buddy = Gfx.Spr(_front, Art.CardArt(id), (k == 0 ? -1 : 1) * 15, top + ah - 4, order + 2, 1, "grupo", true);
+                    buddy.color = new Color(0.75f, 0.75f, 0.85f);
+                }
+                new Txt(_front, "x" + d.Count, aw / 2 - 7, top + 6, 1, D.Gold, Align.Center, order + 6, true, 0, true);
             }
+            Gfx.Nine(_front, Art.CardBorder(d.Rarity), 0, 0, W, H, order + 4, true, "marco");
+            Gfx.Spr(_front, Art.Emblem(d.Faction), -W / 2 + 9, -H / 2 + 9, order + 5, 1, "emblema", true);
 
-            if (!d.IsSpell)
+            float textY = top + ah + 3;
+            if (big)
             {
-                var hb = Gfx.Sized(_front, Art.Get("i_corazon"), -118, 14, 62, 62, order + 4, true, "vida");
-                _hp = new Txt(_front, "", -118, 14, 24, Color.white, Align.Center, order + 6, true, 0, true);
-                var ab = Gfx.Sized(_front, Art.Get("i_espada"), 118, 14, 62, 62, order + 4, true, "ataque");
-                _atk = new Txt(_front, "", 118, 14, 24, Color.white, Align.Center, order + 6, true, 0, true);
+                var name = new Txt(_front, d.Name, 0, 0, 1, Color.white, Align.Center, order + 6, true, W - 6, true);
+                name.SetLocal(0, textY + name.Height / 2 + 1);
+            }
+            float statY = H / 2 - 9;
+            if (d.IsSpell)
+                new Txt(_front, d.Ability == "Arma" ? "ARMA" : "HECHIZO", 0, statY, 1, D.C("ffe9a0"), Align.Center, order + 6, true, 0, true);
+            else
+            {
+                Gfx.Spr(_front, Art.Get("i_corazon"), -W / 2 + 8, statY, order + 5, 1, "vida", true);
+                _hp = new Txt(_front, "", -W / 2 + 14, statY, 1, Color.white, Align.Left, order + 6, true, 0, true);
+                Gfx.Spr(_front, Art.Get("i_espada"), 4, statY, order + 5, 1, "ataque", true);
+                _atk = new Txt(_front, "", 10, statY, 1, Color.white, Align.Left, order + 6, true, 0, true);
             }
 
             _back = Gfx.Group(Root, "dorso", 0, 0, true);
-            Gfx.Spr(_back, Art.Get("c_dorso"), 0, 0, order, 1, "dorso", true);
+            var back = Gfx.Sized(_back, Art.Get("c_dorso"), 0, 0, W, H, order, true, "dorso");
             _back.gameObject.SetActive(false);
             SetStars(stars);
         }
@@ -144,25 +162,25 @@ namespace Pacto.Game
             Stars = stars;
             foreach (var s in _stars) Object.Destroy(s.gameObject);
             _stars.Clear();
-            int n = Cards.MaxStars;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < Cards.MaxStars; i++)
             {
-                float x = (i - (n - 1) / 2f) * 44;
-                var s = Gfx.Sized(_front, Art.Get(i < stars ? "i_estrella" : "i_estrella_vacia"), x, -196, i < stars ? 50 : 40, i < stars ? 50 : 40, _order + 6, true, "estrella");
-                _stars.Add(s);
+                float x = (i - 1) * 11;
+                _stars.Add(Gfx.Spr(_front, Art.Get(i < stars ? "i_estrella" : "i_estrella_vacia"), x, -H / 2 + 1, _order + 7, 1, "estrella", true));
             }
             var d = Cards.Get(Id);
             if (!d.IsSpell)
             {
                 float m = Cards.StarMul[Mathf.Max(1, stars)];
-                _hp.Set(Short(d.Hp * m));
-                _atk.Set(Short(d.Atk * m));
+                _hp.Set(Short(d.Hp * m, _big));
+                _atk.Set(Short(d.Atk * m, _big));
             }
         }
 
         public Vector2 StarPos(int i) => Gfx.Pos(_stars[Mathf.Clamp(i, 0, _stars.Count - 1)].transform);
 
-        static string Short(float v) => v >= 1000 ? (v / 1000f).ToString("0.#") + "k" : Mathf.RoundToInt(v).ToString();
+        static string Short(float v, bool big) =>
+            v >= 1000 ? (big ? (v / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : Mathf.RoundToInt(v / 1000f).ToString()) + "K"
+            : Mathf.RoundToInt(v).ToString();
 
         public void SetGlow(Color c) => _glow.color = c;
 
@@ -176,14 +194,14 @@ namespace Pacto.Game
         public bool Contains(Vector2 p)
         {
             var c = Gfx.Pos(Root);
-            float s = Root.lossyScale.y;
-            return Mathf.Abs(p.x - c.x) < W * Mathf.Abs(Root.lossyScale.x) / 2 && Mathf.Abs(p.y - c.y) < H * s / 2;
+            var s = Root.lossyScale;
+            return Mathf.Abs(p.x - c.x) <= W * Mathf.Abs(s.x) / 2 && Mathf.Abs(p.y - c.y) <= H * s.y / 2;
         }
 
         public void Scale(float s) => Root.localScale = new Vector3(s, s, 1);
 
         /// <summary>Volteo: se estrecha, cambia de cara y se ensancha.</summary>
-        public IEnumerator Flip(float time, float scale = 1)
+        public IEnumerator Flip(float time)
         {
             float e = 0;
             bool swapped = false;
@@ -191,14 +209,14 @@ namespace Pacto.Game
             {
                 e += Time.deltaTime;
                 float k = Mathf.Clamp01(e / time);
-                float sx = Mathf.Abs(Mathf.Cos(k * Mathf.PI));
                 if (!swapped && k >= 0.5f) { SetFace(!_faceUp); swapped = true; }
                 if (Root == null) yield break;
-                Root.localScale = new Vector3(sx * scale, scale * (1 + 0.08f * Mathf.Sin(k * Mathf.PI)), 1);
+                float sx = Mathf.Max(0.05f, Mathf.Abs(Mathf.Cos(k * Mathf.PI)));
+                Root.localScale = new Vector3(sx, 1, 1);
                 yield return null;
             }
             if (!swapped) SetFace(!_faceUp);
-            if (Root != null) Root.localScale = new Vector3(scale, scale, 1);
+            if (Root != null) Root.localScale = Vector3.one;
         }
 
         public void Destroy() { if (Root != null) Object.Destroy(Root.gameObject); }
@@ -208,97 +226,73 @@ namespace Pacto.Game
     public sealed class Hearts
     {
         readonly List<SpriteRenderer> _h = new List<SpriteRenderer>();
-        readonly float _size;
 
-        public Hearts(Transform parent, float x, float y, int max, float size, int order, bool rightToLeft = false)
+        public Hearts(Transform parent, float x, float y, int max, int order, bool rightToLeft = false)
         {
-            _size = size;
             for (int i = 0; i < max; i++)
-            {
-                float hx = x + (rightToLeft ? -i : i) * size * 0.92f;
-                _h.Add(Gfx.Sized(parent, Art.Get("i_corazon"), hx, y, size, size, order, false, "corazon"));
-            }
+                _h.Add(Gfx.Spr(parent, Art.Get("i_corazon"), x + (rightToLeft ? -i : i) * 11, y, order, 1, "corazon"));
         }
 
         public void Set(int lives)
         {
             for (int i = 0; i < _h.Count; i++)
-            {
-                _h[i].color = i < lives ? Color.white : new Color(0.25f, 0.2f, 0.35f, 0.75f);
-                Gfx.SetSize(_h[i], i < lives ? _size : _size * 0.8f, i < lives ? _size : _size * 0.8f);
-            }
+                _h[i].color = i < lives ? Color.white : new Color(0.2f, 0.16f, 0.3f, 0.9f);
         }
 
-        public Vector2 Pos(int i) => Gfx.Pos(_h[Mathf.Clamp(i, 0, _h.Count - 1)].transform);
-
-        /// <summary>Un corazón que se rompe: salta, parpadea en blanco y se apaga.</summary>
         public IEnumerator Break(GameRoot g, int i)
         {
             if (i < 0 || i >= _h.Count) yield break;
             var sr = _h[i];
             var p = Gfx.Pos(sr.transform);
             g.Sfx.Play(Snd.HeartLoss);
-            g.Fx.Burst(p, 14, Pfx.Sparks.With(D.C("ff8080"), D.C("ff2040", 0)).At(1900));
-            g.Fx.Burst(p, 3, Pfx.Glow(D.C("ff5070", 0.8f)).At(1899));
+            g.Fx.Burst(p, 14, Pfx.Sparks.With(D.C("ff8080"), D.C("ff2040")).At(1900));
             float e = 0;
-            while (e < 0.55f && sr != null)
+            var basePos = sr.transform.position;
+            while (e < 0.6f && sr != null)
             {
                 e += Time.deltaTime;
-                float k = e / 0.55f;
-                float s = _size * (1 + 0.5f * Ease.Bump(Mathf.Min(1, k * 2)));
-                Gfx.SetSize(sr, s, s);
-                sr.color = Color.Lerp(Color.white, new Color(0.25f, 0.2f, 0.35f, 0.75f), k);
-                sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Sin(e * 50) * 14 * (1 - k));
+                float k = e / 0.6f;
+                sr.transform.position = basePos + new Vector3(Mathf.Round(Mathf.Sin(e * 60) * 2 * (1 - k)), Mathf.Round(Ease.Bump(Mathf.Min(1, k * 2)) * 4), 0);
+                sr.color = (int)(e * 20) % 2 == 0 ? Color.white : new Color(1, 0.4f, 0.4f);
                 yield return null;
             }
             if (sr != null)
             {
-                sr.transform.rotation = Quaternion.identity;
-                Gfx.SetSize(sr, _size * 0.8f, _size * 0.8f);
+                sr.transform.position = basePos;
+                sr.color = new Color(0.2f, 0.16f, 0.3f, 0.9f);
             }
         }
     }
 
-    /// <summary>Cinta con texto que entra con rebote (anuncios de ronda, victoria, furia...).</summary>
+    /// <summary>Cinta con texto que entra de golpe (anuncios de ronda, victoria, furia...).</summary>
     public static class Banner
     {
-        /// <summary>Cinta 9-slice de ancho w (alto fijo de 163 px) centrada en (x, y) local.</summary>
-        public static Transform Ribbon(Transform parent, string color, float w, float x, float y, int order, float k = 1.7f)
-        {
-            var g = Gfx.Group(parent, "cinta", x, y, true);
-            g.localScale = new Vector3(k, k, 1);
-            Gfx.Nine(g, Art.Get("ui_cinta_" + color, 44), 0, 0, w / k, 96, order, true);
-            return g;
-        }
-
-        public static IEnumerator Show(Transform parent, string text, string color, float y, float hold, float size = 72, string sub = null, int order = 2200)
+        public static IEnumerator Show(Transform parent, string text, string color, float y, float hold, int size = 2, string sub = null, int order = 2200)
         {
             var root = Gfx.Group(parent, "cinta", D.W / 2, y);
-            var glow = Gfx.Sized(root, Art.Glow, 0, 0, 1400, 360, order - 2, true);
-            glow.sharedMaterial = Art.Additive;
-            glow.color = color == "roja" ? D.C("ff4040", 0.5f) : color == "oro" ? D.C("ffc040", 0.5f) : D.C("40a0ff", 0.5f);
-            Ribbon(root, color, Mathf.Max(760, Txt.Measure(text, size) + 300), 0, 0, order);
-            var t = new Txt(root, text, 0, -8, size, Color.white, Align.Center, order + 2, true, 0, true);
-            Txt st = null;
-            if (sub != null) st = new Txt(root, sub, 0, 120, 34, D.White, Align.Center, order + 2, true, 0, true);
+            float w = Mathf.Max(180, Txt.Measure(text, size) + 30);
+            float h = 10 * size + 14 + (sub != null ? 12 : 0);
+            Gfx.Rect(root, -D.W / 2 - 10, -h / 2 - 3, D.W + 20, h + 6, new Color(0, 0, 0, 0.45f), order - 3, true);
+            Gfx.Nine(root, Art.Button(color), 0, 0, w, h, order, true, "cinta");
+            var t = new Txt(root, text, 0, sub != null ? -6 : -1, size, Color.white, Align.Center, order + 2, true, 0, true);
+            if (sub != null) new Txt(root, sub, 0, h / 2 - 9, 1, D.White, Align.Center, order + 2, true, 0, true);
             var fader = new Fader(root);
             float e = 0;
-            while (e < 0.4f)
+            while (e < 0.25f)
             {
                 e += Time.deltaTime;
-                float k = Ease.OutBack(e / 0.4f, 2.2f);
-                root.localScale = new Vector3(k, Mathf.Lerp(0.2f, 1, k), 1);
-                fader.Set(Mathf.Clamp01(e / 0.15f));
+                float k = Ease.OutBack(e / 0.25f, 2f);
+                root.position = D.P(Mathf.LerpUnclamped(-D.W / 2, D.W / 2, k), y);
                 yield return null;
             }
-            root.localScale = Vector3.one;
+            root.position = D.P(D.W / 2, y);
             yield return new WaitForSeconds(hold);
             e = 0;
-            while (e < 0.3f)
+            while (e < 0.2f)
             {
                 e += Time.deltaTime;
-                float k = e / 0.3f;
-                root.localScale = new Vector3(1 + k * 0.15f, 1 - k * 0.6f, 1);
+                float k = e / 0.2f;
+                root.position = D.P(Mathf.Lerp(D.W / 2, D.W * 1.5f, Ease.InCubic(k)), y);
                 fader.Set(1 - k);
                 yield return null;
             }

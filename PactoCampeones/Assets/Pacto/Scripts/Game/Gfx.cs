@@ -4,17 +4,16 @@ using UnityEngine;
 
 namespace Pacto.Game
 {
-    /// <summary>Espacio de diseño: 1920x1080 píxeles, origen arriba a la izquierda, 100 píxeles por unidad.</summary>
+    /// <summary>Pantalla virtual vertical de 270x480 píxeles (1 unidad = 1 píxel), origen arriba a la izquierda.</summary>
     public static class D
     {
-        public const float W = 1920, H = 1080, PPU = 100;
+        public const int W = 270, H = 480;
+        public const float PPU = 1;
 
-        /// <summary>Posición del mundo para un punto de diseño.</summary>
-        public static Vector3 P(float x, float y) => new Vector3(x / PPU, (H - y) / PPU, 0);
+        public static Vector3 P(float x, float y) => new Vector3(Mathf.Round(x), H - Mathf.Round(y), 0);
         public static Vector3 P(Vector2 p) => P(p.x, p.y);
-        /// <summary>Desplazamiento local (en píxeles de diseño, y hacia abajo).</summary>
-        public static Vector3 L(float dx, float dy) => new Vector3(dx / PPU, -dy / PPU, 0);
-        public static Vector2 FromWorld(Vector3 w) => new Vector2(w.x * PPU, H - w.y * PPU);
+        public static Vector3 L(float dx, float dy) => new Vector3(Mathf.Round(dx), -Mathf.Round(dy), 0);
+        public static Vector2 FromWorld(Vector3 w) => new Vector2(w.x, H - w.y);
 
         public static Color C(string hex, float a = 1)
         {
@@ -24,13 +23,13 @@ namespace Pacto.Game
         }
 
         public static readonly Color White = C("f4f1ff");
-        public static readonly Color Ink = C("1c1430");
-        public static readonly Color Gold = C("ffd24a");
+        public static readonly Color Ink = C("181425");
+        public static readonly Color Gold = C("fad250");
         public static readonly Color Grey = C("a9a3c4");
         public static readonly Color Blue = C("4a9cff");
         public static readonly Color Red = C("ff5050");
         public static readonly Color Green = C("6ee05a");
-        public static readonly Color Cyan = C("62d6ff");
+        public static readonly Color Cyan = C("7fd8ff");
         public static readonly Color Purple = C("b07aff");
         public static readonly Color Orange = C("ff8a2a");
 
@@ -38,15 +37,14 @@ namespace Pacto.Game
 
         public static Color FactionColor(Faction f) => f switch
         {
-            Faction.Llama => C("ff7a2a"), Faction.Escarcha => C("62c6ff"), Faction.Raiz => C("7fd35a"), _ => C("b07aff"),
+            Faction.Llama => C("ff7a3a"), Faction.Escarcha => C("72c8ff"), Faction.Raiz => C("8ad860"), _ => C("c08aff"),
         };
     }
 
-    /// <summary>Carga perezosa del arte de Resources/Pacto.</summary>
+    /// <summary>Carga perezosa del pixel art de Resources/Pacto (filtrado por puntos).</summary>
     public static class Art
     {
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
-        static Sprite _pixel;
         static Material _additive;
 
         public static Texture2D Tex(string name)
@@ -54,13 +52,14 @@ namespace Pacto.Game
             var t = Resources.Load<Texture2D>("Pacto/" + name);
             if (t == null)
             {
-                Debug.LogError($"Falta Resources/Pacto/{name}. Ejecuta Tools/Arte/generar_arte.py");
+                Debug.LogError($"Falta Resources/Pacto/{name}.png. Ejecuta Tools/PixelArt/generar_pixelart.py");
                 t = Texture2D.whiteTexture;
             }
+            t.filterMode = FilterMode.Point;
+            t.wrapMode = TextureWrapMode.Clamp;
             return t;
         }
 
-        /// <summary>Sprite con el pivote en el centro (o el que se pida) y, si hace falta, bordes de 9-slice.</summary>
         public static Sprite Get(string name, float border = 0, Vector2? pivot = null)
         {
             string key = name + "|" + border + "|" + pivot;
@@ -73,20 +72,16 @@ namespace Pacto.Game
             return s;
         }
 
-        public static Sprite Pixel
+        public static Sprite Cut(string name, Rect r, Vector2 pivot)
         {
-            get
-            {
-                if (_pixel != null) return _pixel;
-                var t = new Texture2D(4, 4, TextureFormat.RGBA32, false);
-                var px = new Color32[16];
-                for (int i = 0; i < 16; i++) px[i] = new Color32(255, 255, 255, 255);
-                t.SetPixels32(px);
-                t.Apply();
-                _pixel = Sprite.Create(t, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
-                return _pixel;
-            }
+            string key = name + "|" + r + "|" + pivot;
+            if (Cache.TryGetValue(key, out var s)) return s;
+            s = Sprite.Create(Tex(name), r, pivot, D.PPU, 0, SpriteMeshType.FullRect);
+            Cache[key] = s;
+            return s;
         }
+
+        public static Sprite Pixel => Get("ui_pixel");
 
         public static Material Additive
         {
@@ -100,38 +95,32 @@ namespace Pacto.Game
             }
         }
 
-        public static Sprite Unit(CardId id) => Get("u_" + id, 0, new Vector2(0.5f, 14f / 256f));
-        public static Sprite UnitWhite(CardId id) => Get("u_" + id + "_b", 0, new Vector2(0.5f, 14f / 256f));
+        static readonly Vector2 Feet = new Vector2(0.5f, 1f / 24f);
+        public static Sprite Unit(CardId id, Team t) => Get("u_" + id + (t == Team.Player ? "_azul" : "_rojo"), 0, Feet);
+        public static Sprite UnitWhite(CardId id) => Get("u_" + id + "_b", 0, Feet);
 
-        public static Sprite SpellArt(CardId id) => id switch
-        {
-            CardId.LluviaMeteoros => Get("h_meteoro"),
-            CardId.Bendicion => Get("h_bendicion"),
-            CardId.Ventisca => Get("h_ventisca"),
-            _ => Get("h_maldicion"),
-        };
+        /// <summary>Ilustración de la carta: el campeón (en azul) o el arte del hechizo, con el pivote abajo.</summary>
+        public static Sprite CardArt(CardId id) =>
+            Cards.Get(id).IsSpell ? Get("h_" + id, 0, new Vector2(0.5f, 0)) : Get("u_" + id + "_azul", 0, new Vector2(0.5f, 0));
 
-        /// <summary>Ilustración de la carta: el campeón o el arte del hechizo.</summary>
-        public static Sprite CardArt(CardId id) => Cards.Get(id).IsSpell ? SpellArt(id) : Get("u_" + id);
-
-        static string FactionKey(Faction f) => f switch
+        public static string FactionKey(Faction f) => f switch
         {
             Faction.Llama => "llama", Faction.Escarcha => "escarcha", Faction.Raiz => "raiz", _ => "sombra",
         };
 
-        public static Sprite CardBody(Faction f) => Get("c_" + FactionKey(f));
+        public static Sprite CardBody(Faction f) => Get("c_" + FactionKey(f), 4);
+        public static Sprite CardBack(Faction f) => Get("c_fondo_" + FactionKey(f));
         public static Sprite Emblem(Faction f) => Get("e_" + FactionKey(f));
-        public static Sprite CardBorder(Rarity r) => Get(r == Rarity.Comun ? "c_borde_comun" : r == Rarity.Rara ? "c_borde_rara" : "c_borde_epica");
-
-        public static Sprite Button(string color) => Get("ui_boton_" + color, 34);
-        public static Sprite Panel => Get("ui_panel", 40);
-        public static Sprite PanelLight => Get("ui_panel_claro", 40);
-        public static Sprite Bar => Get("ui_barra", 11);
-        public static Sprite BarShine => Get("ui_barra_brillo", 11);
+        public static Sprite CardBorder(Rarity r) => Get(r == Rarity.Comun ? "c_borde_comun" : r == Rarity.Rara ? "c_borde_rara" : "c_borde_epica", 4);
+        public static Sprite Button(string color) => Get("ui_boton_" + color, 4);
+        public static Sprite Panel => Get("ui_panel", 4);
+        public static Sprite PanelLight => Get("ui_panel_claro", 4);
+        public static Sprite PanelDark => Get("ui_panel_oscuro", 4);
+        public static Sprite Bar => Get("ui_barra", 1);
         public static Sprite Glow => Get("fx_brillo");
     }
 
-    /// <summary>Atajos para crear sprites colocados en coordenadas de diseño (centro).</summary>
+    /// <summary>Atajos para crear sprites en coordenadas de la pantalla virtual (centro del sprite).</summary>
     public static class Gfx
     {
         public static Transform Group(Transform parent, string name, float x = 0, float y = 0, bool local = false)
@@ -156,7 +145,7 @@ namespace Pacto.Game
             return sr;
         }
 
-        /// <summary>Sprite con tamaño en píxeles de diseño (escala el sprite para que mida w x h).</summary>
+        /// <summary>Sprite estirado a w x h píxeles (para fondos, brillos y rectángulos).</summary>
         public static SpriteRenderer Sized(Transform parent, Sprite s, float x, float y, float w, float h, int order, bool local = false, string name = "spr")
         {
             var sr = Spr(parent, s, x, y, order, 1, name, local);
@@ -167,13 +156,13 @@ namespace Pacto.Game
         public static void SetSize(SpriteRenderer sr, float w, float h)
         {
             var r = sr.sprite.rect;
-            float ppu = sr.sprite.pixelsPerUnit;
-            sr.transform.localScale = new Vector3(w / (r.width / ppu * D.PPU), h / (r.height / ppu * D.PPU), 1);
+            sr.transform.localScale = new Vector3(w / r.width, h / r.height, 1);
         }
 
+        /// <summary>Rectángulo liso con la esquina superior izquierda en (x, y).</summary>
         public static SpriteRenderer Rect(Transform parent, float x, float y, float w, float h, Color c, int order, bool local = false, string name = "rect")
         {
-            var sr = Sized(parent, Art.Pixel, x, y, w, h, order, local, name);
+            var sr = Sized(parent, Art.Pixel, x + w / 2f, y + h / 2f, w, h, order, local, name);
             sr.color = c;
             return sr;
         }
@@ -186,14 +175,16 @@ namespace Pacto.Game
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = s;
             sr.drawMode = SpriteDrawMode.Sliced;
-            sr.size = new Vector2(w / D.PPU, h / D.PPU);
+            sr.size = new Vector2(Mathf.Round(w), Mathf.Round(h));
             sr.sortingOrder = order;
-            if (local) go.transform.localPosition = D.L(x, y);
-            else go.transform.position = D.P(x, y);
+            // con tamaño impar, medio píxel para que los bordes caigan en la rejilla
+            var off = new Vector3(Mathf.Round(w) % 2 == 1 ? 0.5f : 0, Mathf.Round(h) % 2 == 1 ? -0.5f : 0, 0);
+            if (local) go.transform.localPosition = D.L(x, y) + off;
+            else go.transform.position = D.P(x, y) + off;
             return sr;
         }
 
-        public static void SetNine(SpriteRenderer sr, float w, float h) => sr.size = new Vector2(w / D.PPU, h / D.PPU);
+        public static void SetNine(SpriteRenderer sr, float w, float h) => sr.size = new Vector2(Mathf.Round(w), Mathf.Round(h));
 
         public static void Place(Transform t, float x, float y) => t.position = D.P(x, y);
         public static void PlaceLocal(Transform t, float x, float y) => t.localPosition = D.L(x, y);

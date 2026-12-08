@@ -13,6 +13,7 @@ namespace Pacto.Game
         bool _won;
         float _time, _confetti, _auto;
         int _before, _after;
+        SpriteRenderer _rays;
 
         public ResultScreen(Match m) { _m = m; }
 
@@ -29,13 +30,11 @@ namespace Pacto.Game
             if (_won) G.Won++;
 
             G.Sfx.Music("menu");
-            Gfx.Spr(Root, Art.Get(_won ? "bg_menu" : "bg_draft"), D.W / 2, D.H / 2, 0, 1, "fondo");
-            var dim = Gfx.Rect(Root, D.W / 2, D.H / 2, D.W, D.H, new Color(0.05f, 0.02f, 0.1f, 0.45f), 1);
-            var v = Gfx.Sized(Root, Art.Get("ui_vineta"), D.W / 2, D.H / 2, D.W, D.H, 2);
-
-            var rays = Gfx.Sized(Root, Art.Glow, D.W / 2, 330, 1500, 900, 5, false, "rayos");
-            rays.sharedMaterial = Art.Additive;
-            rays.color = _won ? D.C("ffc040", 0.55f) : D.C("6040a0", 0.5f);
+            Gfx.Spr(Root, Art.Get(_won ? "bg_menu" : "bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
+            Gfx.Rect(Root, 0, 0, D.W, D.H, new Color(0.05f, 0.02f, 0.1f, 0.5f), 1);
+            _rays = Gfx.Sized(Root, Art.Glow, D.W / 2, 100, 260, 260, 5, false, "rayos");
+            _rays.sharedMaterial = Art.Additive;
+            _rays.color = _won ? D.C("ffc040", 0.55f) : D.C("6040a0", 0.5f);
 
             Run(Show(lgBefore, delta));
         }
@@ -43,36 +42,37 @@ namespace Pacto.Game
         IEnumerator Show(int lgBefore, int delta)
         {
             var me = _m.P(Team.Player);
-            var head = Gfx.Group(Root, "titulo", D.W / 2, 210);
-            var icon = Gfx.Sized(head, Art.Get(_won ? "i_corona" : "i_calavera"), 0, -110, 170, 170, 20, true);
-            var t = new Txt(head, _won ? "¡VICTORIA!" : "DERROTA", 0, 40, 150, _won ? D.Gold : D.C("ff7a7a"), Align.Center, 21, true, 0, true, D.C("2a1008"));
-            if (_won) t.SetGlyphColors(i => Color.Lerp(D.C("fff1a0"), D.C("ffa020"), (i % 8) / 7f));
+            var head = Gfx.Group(Root, "titulo", D.W / 2, 100);
+            Gfx.Spr(head, Art.Get(_won ? "i_corona" : "i_calavera"), 0, -34, 20, 3, "icono", true);
+            var t = new Txt(head, _won ? "¡VICTORIA!" : "DERROTA", 0, 16, 3, _won ? D.Gold : D.C("ff7a7a"), Align.Center, 21, true, 0, true, D.C("2a1008"));
+            if (_won) t.SetGlyphColors(i => (i % 2 == 0) ? D.C("fff1a0") : D.C("ffb030"));
             G.Sfx.Play(_won ? Snd.Victory : Snd.Defeat);
             if (_won)
             {
                 G.Flash(D.C("fff0b0", 0.6f), 0.5f);
                 for (int i = 0; i < 6; i++)
-                    G.Fx.Burst(new Vector2(200 + i * 300, -20), 30, Pfx.Confetti.With(Pfx.ConfettiColors[i], Pfx.ConfettiColors[(i + 3) % 8]).Angles(230, 310).Faster(0.6f));
+                    G.Fx.Burst(new Vector2(20 + i * 46, -6), 20, Pfx.Confetti.With(Pfx.ConfettiColors[i], Pfx.ConfettiColors[(i + 3) % 8]).Angles(240, 300));
             }
-            yield return Tw.Scale(head, 0.3f, 1f, 0.6f, Ease.OutElastic);
+            yield return Tw.Scale(head, 0.3f, 1f, 0.5f, k => Ease.OutBack(k, 2f));
+            head.localScale = Vector3.one;
 
             // resumen de la partida
-            var panel = Gfx.Group(Root, "resumen", D.W / 2, 600);
-            Gfx.Nine(panel, Art.Panel, 0, 0, 820, 400, 30, true);
-            new Txt(panel, $"Rondas: {_m.Round}   ·   Ganadas: {me.Wins}   ·   Vidas: {me.Lives}", 0, -150, 30, D.White, Align.Center, 32, true, 0, true);
+            var panel = Gfx.Group(Root, "resumen", D.W / 2, 250);
+            Gfx.Nine(panel, Art.Panel, 0, 0, 258, 170, 30, true);
+            new Txt(panel, $"RONDAS {_m.Round} - GANADAS {me.Wins} - VIDAS {me.Lives}", 0, -70, 1, D.White, Align.Center, 32, true, 0, true);
+            new Txt(panel, "TU MAZO FINAL", 0, -56, 1, D.Gold, Align.Center, 32, true, 0, true);
             int i2 = 0;
             foreach (var s in me.Loadout.Slots)
             {
-                float x = -270 + i2 * 180;
+                float x = -93 + i2 * 62;
                 i2++;
                 if (s == null) continue;
                 var cv = new CardView(panel, s.Id, s.Stars, 0, 0, 40 + i2 * 30, false);
-                cv.Root.localPosition = D.L(x, 10);
-                cv.Scale(0.42f);
+                cv.Root.localPosition = D.L(x, -4);
             }
-            Gfx.Sized(panel, Art.Get("i_trofeo"), -120, 145, 86, 86, 33, true);
-            _trophies = new Txt(panel, _before.ToString(), -60, 145, 60, D.Gold, Align.Left, 33, true, 0, true);
-            var dt = new Txt(panel, (delta >= 0 ? "+" : "") + delta, 220, 145, 46, delta >= 0 ? D.C("7dff8a") : D.C("ff7a7a"), Align.Center, 33, true, 0, true);
+            Gfx.Spr(panel, Art.Get("i_trofeo"), -40, 60, 33, 2, "trofeo", true);
+            _trophies = new Txt(panel, _before.ToString(), -24, 60, 2, D.Gold, Align.Left, 33, true, 0, true);
+            new Txt(panel, (delta >= 0 ? "+" : "") + delta, 90, 60, 2, delta >= 0 ? D.C("7dff8a") : D.C("ff7a7a"), Align.Center, 33, true, 0, true);
             yield return new WaitForSeconds(0.5f);
 
             // cuenta de trofeos
@@ -91,19 +91,20 @@ namespace Pacto.Game
             {
                 bool up = lgAfter > lgBefore;
                 G.Sfx.Play(up ? Snd.Upgrade : Snd.RoundLose);
-                if (up) G.Fx.Burst(new Vector2(D.W / 2, 860), 40, Pfx.Magic(Leagues.Colors[lgAfter]).Bigger(1.6f));
-                Run(Banner.Show(Root, (up ? "¡Asciendes a " : "Bajas a ") + "Liga " + Leagues.Names[lgAfter] + (up ? "!" : ""), up ? "oro" : "roja", 870, 1.6f, 56));
+                if (up) G.Fx.Burst(new Vector2(D.W / 2, 360), 30, Pfx.Magic(Leagues.Colors[lgAfter]));
+                Run(Banner.Show(Root, (up ? "¡SUBES A " : "BAJAS A ") + "LIGA " + Leagues.Names[lgAfter] + (up ? "!" : ""), up ? "oro" : "rojo", 360, 1.6f, 1));
                 yield return new WaitForSeconds(2.2f);
             }
 
-            _again = new Button(Root, "Jugar otra vez", D.W / 2 - 220, 960, 400, 110, "verde", 300, 38) { Hotkey = K.Enter };
-            _menu = new Button(Root, "Menú", D.W / 2 + 220, 960, 300, 110, "azul", 300, 38) { Hotkey = K.Esc };
+            _again = new Button(Root, "JUGAR OTRA VEZ", D.W / 2, 392, 170, 28, "verde", 300, 1) { Hotkey = K.Enter };
+            _menu = new Button(Root, "MENÚ", D.W / 2, 428, 120, 24, "azul", 300, 1) { Hotkey = K.Esc };
             G.Capture("resultado");
         }
 
         public override void Tick(float dt)
         {
             _time += dt;
+            if (_rays != null) _rays.transform.localScale = Vector3.one * (1 + 0.05f * Mathf.Sin(_time * 2));
             if (_won)
             {
                 _confetti -= dt;
@@ -111,15 +112,10 @@ namespace Pacto.Game
                 {
                     _confetti = 0.12f;
                     var c = Pfx.ConfettiColors[Random.Range(0, Pfx.ConfettiColors.Length)];
-                    G.Fx.Emit(new Vector2(Random.Range(0, D.W), -10), new Vector2(Random.Range(-60, 60), Random.Range(80, 200)), Pfx.Confetti.With(c, c));
+                    G.Fx.Emit(new Vector2(Random.Range(0, D.W), -4), new Vector2(Random.Range(-12, 12), Random.Range(20, 50)), Pfx.Confetti.With(c, c));
                 }
             }
-            if (_again != null && _again.Tick(G, dt))
-            {
-                var r = new System.Random();
-                int lg = Leagues.Of(G.Trophies);
-                G.Go(new DraftScreen(new Match(Leagues.DifficultyOf(lg), r.Next(1, int.MaxValue), Leagues.RandomRival(r))));
-            }
+            if (_again != null && _again.Tick(G, dt)) G.Go(new DraftScreen(TitleScreen.NewMatch()));
             if (_menu != null && _menu.Tick(G, dt)) G.Go(new TitleScreen());
 
             if (G.AutoPlay && _menu != null)

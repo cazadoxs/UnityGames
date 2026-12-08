@@ -13,7 +13,7 @@ namespace Pacto.Core
         {
             var d = Cards.Get(id);
             float rar = d.Rarity == Rarity.Epica ? 1.25f : d.Rarity == Rarity.Rara ? 1.12f : 1f;
-            return 10f * Cards.StarMul[stars] * rar;
+            return 10f * Cards.StarMul[stars] * rar * (d.Count > 1 ? 1.05f : 1f);
         }
 
         public static float Score(Loadout lo, CardId id, out int replace)

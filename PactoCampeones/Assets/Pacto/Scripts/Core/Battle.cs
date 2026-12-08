@@ -82,7 +82,7 @@ namespace Pacto.Core
     /// </summary>
     public sealed class Battle
     {
-        public const float Dt = 1f / 30f, MaxTime = 45f, FuryTime = 28f, HalfW = 8f, HalfH = 2.6f;
+        public const float Dt = 1f / 30f, MaxTime = 45f, FuryTime = 28f, HalfW = 8f, HalfH = 5.5f;
         bool _fury;
         /// <summary>A partir de FuryTime todo el daño crece para que la batalla acabe.</summary>
         public float FuryMul => Time < FuryTime ? 1f : 1f + (Time - FuryTime) / 4f;
@@ -140,7 +140,7 @@ namespace Pacto.Core
                 var d = Cards.Get(s.Id);
                 if (d.IsSpell)
                 {
-                    float at = s.Id == CardId.LluviaMeteoros ? 4f : s.Id == CardId.Ventisca ? 3f : 0f;
+                    float at = s.Id == CardId.LluviaMeteoros ? 4f : s.Id == CardId.Ventisca ? 3f : s.Id == CardId.Barril ? 2f : 0f;
                     Spells.Add(new SpellCast { Team = team, Card = s.Id, Stars = s.Stars, At = at });
                     continue;
                 }
@@ -155,9 +155,16 @@ namespace Pacto.Core
         {
             for (int i = 0; i < row.Count; i++)
             {
-                float y = row.Count == 1 ? 0 : -1.7f + 3.4f * i / (row.Count - 1);
-                var u = MakeUnit(team, row[i].Id, row[i].Stars, new Vec2(x, y), false);
-                ApplySynergies(u, lo);
+                float y = row.Count == 1 ? 0 : -3.6f + 7.2f * i / (row.Count - 1);
+                int n = Math.Max(1, Cards.Get(row[i].Id).Count);
+                for (int k = 0; k < n; k++)
+                {
+                    // las cartas de grupo reparten sus unidades alrededor del hueco
+                    float oy = n == 1 ? 0 : (k - (n - 1) / 2f) * 1.0f;
+                    float ox = n == 1 ? 0 : (k % 2 == 0 ? 0 : 0.5f) * (team == Team.Player ? -1 : 1);
+                    var u = MakeUnit(team, row[i].Id, row[i].Stars, Clamp(new Vec2(x + ox, y + oy)), false);
+                    ApplySynergies(u, lo);
+                }
             }
         }
 
@@ -590,6 +597,23 @@ namespace Pacto.Core
                         if (e.Alive) Slow(e, 0.5f, 4f);
                     }
                     break;
+                case CardId.Barril:
+                {
+                    var foes = new List<BUnit>(AliveOf(sc.Team.Other()));
+                    if (foes.Count == 0) break;
+                    BUnit dense = foes[0];
+                    int bestN = -1;
+                    foreach (var f in foes)
+                    {
+                        int n = 0;
+                        foreach (var g in foes) if (Vec2.Dist(f.Pos, g.Pos) < 1.8f) n++;
+                        if (n > bestN) { bestN = n; dense = f; }
+                    }
+                    _impacts.Add(new Impact { Team = sc.Team, Pos = dense.Pos, At = Time + 0.7f, Damage = d.Atk * s, Radius = 1.8f, Card = sc.Card });
+                    Emit(new BEvent { Kind = BEv.Status, Pos = dense.Pos, Pos2 = new Vec2(sc.Team == Team.Player ? -HalfW : HalfW, 0), Status = StatusFx.Burn,
+                        Duration = 0.7f, Card = sc.Card, Target = -1, Big = true });
+                    break;
+                }
                 case CardId.LluviaMeteoros:
                 {
                     var foes = new List<BUnit>(AliveOf(sc.Team.Other()));
