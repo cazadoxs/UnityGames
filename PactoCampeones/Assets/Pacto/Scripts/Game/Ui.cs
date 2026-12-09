@@ -228,10 +228,10 @@ namespace Pacto.Game
     {
         readonly List<SpriteRenderer> _h = new List<SpriteRenderer>();
 
-        public Hearts(Transform parent, float x, float y, int max, int order, bool rightToLeft = false)
+        public Hearts(Transform parent, float x, float y, int max, int order, bool rightToLeft = false, int scale = 1)
         {
             for (int i = 0; i < max; i++)
-                _h.Add(Gfx.Spr(parent, Art.Get("i_corazon"), x + (rightToLeft ? -i : i) * 11, y, order, 1, "corazon"));
+                _h.Add(Gfx.Spr(parent, Art.Get("i_corazon"), x + (rightToLeft ? -i : i) * 11 * scale, y, order, scale, "corazon"));
         }
 
         public void Set(int lives)
@@ -265,6 +265,29 @@ namespace Pacto.Game
         }
     }
 
+    /// <summary>Público de las gradas: dos fotogramas que se alternan; con <see cref="Cheer"/> saltan y aplauden.</summary>
+    public sealed class Crowd
+    {
+        readonly SpriteRenderer _sr;
+        float _t, _cheer;
+
+        public Crowd(Transform parent, int order = 2)
+        {
+            _sr = Gfx.Spr(parent, Art.Get("bg_publico0"), D.W / 2, D.H / 2, order, 1, "publico");
+        }
+
+        public void Cheer(float seconds) => _cheer = Mathf.Max(_cheer, seconds);
+
+        public void Tick(float dt)
+        {
+            _t += dt;
+            _cheer -= dt;
+            // en reposo, un saltito de vez en cuando; animando, saltan sin parar
+            bool up = _cheer > 0 ? (int)(_t * 9) % 2 == 0 : Mathf.Repeat(_t * 0.7f, 1) > 0.85f;
+            _sr.sprite = Art.Get(up ? "bg_publico1" : "bg_publico0");
+        }
+    }
+
     /// <summary>Cinta con texto que entra de golpe (anuncios de ronda, victoria, furia...).</summary>
     public static class Banner
     {
@@ -294,6 +317,37 @@ namespace Pacto.Game
                 e += Time.deltaTime;
                 float k = e / 0.2f;
                 root.position = D.P(Mathf.Lerp(D.W / 2, D.W * 1.5f, Ease.InCubic(k)), y);
+                fader.Set(1 - k);
+                yield return null;
+            }
+            Object.Destroy(root.gameObject);
+        }
+
+        /// <summary>Letrero gigante que cae sobre la pantalla con golpe y se desvanece creciendo («¡A LUCHAR!», «RONDA 2»).</summary>
+        public static IEnumerator Punch(Transform parent, string text, Color color, Color outline, float y, float hold, int size = 4, int order = 2250)
+        {
+            var root = Gfx.Group(parent, "golpe", D.W / 2, y);
+            new Txt(root, text, 0, 0, size, color, Align.Center, order, true, 0, true, outline);
+            var fader = new Fader(root);
+            float e = 0;
+            while (e < 0.2f)
+            {
+                e += Time.deltaTime;
+                float s = Mathf.LerpUnclamped(2.6f, 1, Ease.OutBack(Mathf.Clamp01(e / 0.2f), 1.6f));
+                root.localScale = new Vector3(s, s, 1);
+                fader.Set(Mathf.Clamp01(e / 0.12f));
+                yield return null;
+            }
+            root.localScale = Vector3.one;
+            if (GameRoot.Instance != null) GameRoot.Instance.Shake(0.2f, 3);
+            yield return new WaitForSeconds(hold);
+            e = 0;
+            while (e < 0.25f)
+            {
+                e += Time.deltaTime;
+                float k = Mathf.Clamp01(e / 0.25f);
+                float s = 1 + 0.4f * k;
+                root.localScale = new Vector3(s, s, 1);
                 fader.Set(1 - k);
                 yield return null;
             }

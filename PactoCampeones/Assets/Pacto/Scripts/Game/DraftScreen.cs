@@ -33,6 +33,7 @@ namespace Pacto.Game
         int _hover = -1;
         CardId? _shown;
         float _time, _auto, _ambient;
+        Crowd _crowd;
 
         PlayerState Me => _m.P(_t);
         Team Rival => _t.Other();
@@ -53,10 +54,16 @@ namespace Pacto.Game
             if (!(_s.Mode == Mode.Local && _t == Team.Enemy)) _m.BeginRound();
             if (_s.Mode == Mode.Clasificatoria) DraftAI.DraftAll(_m, Rival, _m.Difficulty, _aiRng, _m.P(Rival).Leader);
 
-            Gfx.Spr(Root, Art.Get("bg_taberna"), D.W / 2, D.H / 2, 0, 1, "fondo");
+            // el draft se hace en la propia arena, con el público mirando
+            Gfx.Spr(Root, Art.Get("bg_arena_" + _m.Map), D.W / 2, D.H / 2, 0, 1, "fondo");
+            _crowd = new Crowd(Root, 2);
 
             // barra superior
-            Gfx.Nine(Root, Art.Panel, D.W / 2, 12, D.W + 8, 28, 50, false, "barra");
+            // barra partida: quien elige a la izquierda (azul) y el rival a la derecha (rojo)
+            bool blueLeft = _t == Team.Player || _s.Mode != Mode.Local;
+            Gfx.Rect(Root, 0, 0, D.W / 2, 27, D.C(blueLeft ? "3460c0" : "b03a4a"), 50, false, "barra");
+            Gfx.Rect(Root, D.W / 2, 0, D.W / 2, 27, D.C(blueLeft ? "b03a4a" : "3460c0"), 50, false, "barra");
+            Gfx.Rect(Root, 0, 27, D.W, 1, D.Ink, 51, false, "borde");
             new Txt(Root, _s.Label(_t), 6, 7, 1, _t == Team.Player || _s.Mode != Mode.Local ? D.Cyan : D.C("ff9a9a"), Align.Left, 55);
             _myHearts = new Hearts(Root, 10, 18, Match.StartLives, 56);
             _myHearts.Set(Me.Lives);
@@ -198,6 +205,7 @@ namespace Pacto.Game
         public override void Tick(float dt)
         {
             _time += dt;
+            _crowd.Tick(dt);
             _ambient -= dt;
             if (_ambient <= 0)
             {
@@ -388,6 +396,7 @@ namespace Pacto.Game
         // ---------------------------------------------------------------- elección
         IEnumerator PickAnim(int index, int slot, PickOutcome outcome)
         {
+            _crowd.Cheer(0.8f);
             var chosen = _offer[index];
             _offer.RemoveAt(index);
             foreach (var cv in _offer)

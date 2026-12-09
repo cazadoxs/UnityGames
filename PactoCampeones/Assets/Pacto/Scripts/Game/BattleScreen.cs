@@ -295,6 +295,7 @@ namespace Pacto.Game
         int _step;
         Txt _netTxt;
         bool _netLost;
+        Crowd _crowd;
 
         public BattleScreen(Session s) { _s = s; _m = s.M; }
 
@@ -320,6 +321,10 @@ namespace Pacto.Game
             _speed = _s.Mode == Mode.Red ? 1 : G.FastBattles ? 2 : 1;
 
             Gfx.Spr(Root, Art.Get("bg_arena_" + _m.Map), D.W / 2, D.H / 2, 0, 1, "fondo");
+            _crowd = new Crowd(Root, 2);
+            // marcadores con el color de cada bando: el rival arriba en rojo, tú abajo en azul
+            Gfx.Rect(Root, 0, 0, D.W, 35, D.C("b03a4a", 0.55f), 3, false, "marcador_rival");
+            Gfx.Rect(Root, 0, 424, D.W, D.H - 424, D.C("3460c0", 0.55f), 3, false, "marcador_tu");
             _furyTop = Gfx.Rect(Root, 0, 26, D.W, 22, Color.clear, 49, false, "furia");
             _furyBottom = Gfx.Rect(Root, 0, 404, D.W, 22, Color.clear, 49, false, "furia");
 
@@ -359,6 +364,13 @@ namespace Pacto.Game
         // ---------------------------------------------------------------- presentación
         IEnumerator Intro()
         {
+            // se espera a que la cortinilla termine de abrirse
+            while (G.Transitioning) yield return null;
+            G.Sfx.Play(Snd.Whoosh, 0.6f);
+            var punch = Run(Banner.Punch(Root, "RONDA " + _m.Round, D.White, D.Ink, 224, 0.45f, 4));
+            yield return new WaitForSeconds(0.3f);
+            if (G.AutoPlay && _m.Round == 1) G.Capture("ronda");
+            yield return punch;
             var vs = Gfx.Group(Root, "vs");
             var top = Side(vs, _s.Rival);
             var bottom = Side(vs, _s.Me);
@@ -407,7 +419,9 @@ namespace Pacto.Game
                 yield return new WaitForSeconds(0.09f);
             }
             yield return new WaitForSeconds(0.5f);
-            Run(Banner.Show(Root, "¡A LUCHAR!", "oro", 224, 0.35f, 2));
+            Run(Banner.Punch(Root, "¡A LUCHAR!", D.Gold, D.C("3a1a08"), 224, 0.4f, 4));
+            _crowd.Cheer(1.6f);
+            if (G.AutoPlay && _m.Round == 1) { yield return new WaitForSeconds(0.25f); G.Capture("luchar"); }
             G.Sfx.Play(Snd.Fury, 0.5f);
             yield return new WaitForSeconds(0.3f);
             _running = true;
@@ -459,6 +473,7 @@ namespace Pacto.Game
         public override void Tick(float dt)
         {
             _time += dt;
+            _crowd.Tick(dt);
             if (_speedBtn.Tick(G, dt))
             {
                 _speed = _speed > 1 ? 1 : 2;
@@ -975,6 +990,7 @@ namespace Pacto.Game
                 Run(Tw.Pulse(Root, Art.Glow, at + new Vector2(0, -8), D.C("e0f8ff"), 16, 90, 0.35f, 885));
                 G.Sfx.Play(Snd.Ice);
                 G.Sfx.Play(Snd.Explosion, 0.6f);
+                _crowd.Cheer(1.2f);
                 G.Shake(0.3f, 3);
                 G.Flash(D.C("c0f0ff", 0.45f), 0.3f);
                 G.HitStop(0.06f);
@@ -982,7 +998,9 @@ namespace Pacto.Game
             }
             Run(Tw.Anim(Root, "fx_explosion", 7, at + new Vector2(0, -10), 16, 907, e.Radius * 22 * 2.2f / 36f));
             G.Fx.Burst(at + new Vector2(0, -6), 34, Pfx.Fire.Faster(2.5f));
+            G.Fx.Burst(at + new Vector2(0, -8), 16, Pfx.BigSmoke);
             G.Fx.Burst(at, 12, Pfx.Smoke);
+            _crowd.Cheer(1.2f);
             G.Fx.Burst(at, 20, Pfx.Sparks);
             G.Fx.Burst(at, 10, Pfx.Dust);
             Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("ffa040"), 10, e.Radius * 22 * 2.4f, 0.5f, 880, true, 0, 0.5f));
@@ -1006,6 +1024,7 @@ namespace Pacto.Game
             if (t.U.Def.Faction == Faction.Sombra) G.Fx.Burst(p, 8, Pfx.Shadow);
             Run(Tw.Pulse(Root, Art.Get("i_calavera"), t.Head, Color.white, 11, 11, 0.9f, 1100, false));
             G.Sfx.Play(Snd.Death, 0.7f, 0.05f);
+            _crowd.Cheer(0.5f);
             G.HitStop(0.05f);
             G.Shake(0.12f, 2);
         }
@@ -1042,7 +1061,9 @@ namespace Pacto.Game
             {
                 Run(Tw.Anim(Root, "fx_explosion", 7, at + new Vector2(0, -10), 16, 907, e.Radius * 22 * 2 / 36f));
                 G.Fx.Burst(at + new Vector2(0, -8), 26, Pfx.Fire.Faster(2.2f));
+                G.Fx.Burst(at + new Vector2(0, -8), 10, Pfx.BigSmoke);
                 G.Fx.Burst(at, 10, Pfx.Smoke);
+                _crowd.Cheer(1f);
                 Run(Tw.Pulse(Root, Art.Get("fx_anillo"), at, D.C("ff7020"), 10, e.Radius * 22 * 2.4f, 0.45f, 880, true, 0, 0.5f));
                 G.Sfx.Play(Snd.Explosion, 0.8f);
                 G.Shake(0.3f, 3);
@@ -1386,14 +1407,95 @@ namespace Pacto.Game
                 G.Sfx.Play(Snd.RoundLose, 0.6f);
             }
             if (G.AutoPlay) G.Capture("fin_r" + _m.Round);
-            Run(Banner.Show(Root, title, color, 224, 1.6f, 2, sub));
-            yield return new WaitForSeconds(0.9f);
-            for (int i = 0; i < lossMe; i++) { Run(_myHearts.Break(G, beforeMe - 1 - i)); yield return new WaitForSeconds(0.25f); }
-            for (int i = 0; i < lossRival; i++) { Run(_rivalHearts.Break(G, beforeRival - 1 - i)); yield return new WaitForSeconds(0.25f); }
+            _crowd.Cheer(2.5f);
+            Run(Banner.Show(Root, title, color, 224, 1.1f, 2, sub));
             yield return new WaitForSeconds(1.6f);
+            if (_netLost) yield break;
+            _myHearts.Set(_m.P(meT).Lives);
+            _rivalHearts.Set(_m.P(rivalT).Lives);
+            yield return Scoreboard(beforeMe, beforeRival, lossMe, lossRival);
             if (_netLost) yield break;
             if (_m.Over) G.Go(new ResultScreen(_s));
             else G.Go(new DraftScreen(_s, Team.Player));
+        }
+
+        // ---------------------------------------------------------------- marcador entre rondas
+        static Sprite _splitTop, _splitBottom;
+
+        /// <summary>Media pantalla en diagonal (roja arriba, azul abajo) con rombos suaves, creada una vez en memoria.</summary>
+        static Sprite SplitArt(bool top)
+        {
+            if (top && _splitTop != null) return _splitTop;
+            if (!top && _splitBottom != null) return _splitBottom;
+            var tex = new Texture2D(D.W, D.H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[D.W * D.H];
+            Color32 a = top ? new Color32(226, 92, 86, 255) : new Color32(78, 130, 232, 255);
+            Color32 b = top ? new Color32(238, 114, 102, 255) : new Color32(98, 150, 242, 255);
+            Color32 edge = new Color32(255, 244, 222, 255), ink = new Color32(24, 20, 37, 255);
+            for (int y = 0; y < D.H; y++)
+                for (int x = 0; x < D.W; x++)
+                {
+                    float div = 252 - x * 0.12f;
+                    if ((y < div) != top) continue;
+                    float d = Mathf.Abs(y - div);
+                    bool diamond = ((x + y) / 10 + (x - y + 1000) / 10) % 2 == 0;
+                    var c = diamond ? b : a;
+                    if (d < 4) c = edge;
+                    if (d >= 4 && d < 5) c = ink;
+                    px[(D.H - 1 - y) * D.W + x] = c;
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, D.W, D.H), new Vector2(0.5f, 0.5f), D.PPU);
+            if (top) _splitTop = sp; else _splitBottom = sp;
+            return sp;
+        }
+
+        Hearts PlayerCard(Transform parent, Team t, float y, int lives)
+        {
+            var ps = _m.P(t);
+            Gfx.Nine(parent, Art.Button("oro"), D.W / 2, y, 216, 46, 2405, false, "cinta");
+            float nx = D.W / 2 - 98;
+            if (ps.Leader.HasValue)
+            {
+                Gfx.Spr(parent, Art.Get("l_" + ps.Leader.Value), D.W / 2 - 84, y, 2407, 1, "lider");
+                nx = D.W / 2 - 62;
+            }
+            new Txt(parent, _s.Label(t), nx, y - 8, 2, Color.white, Align.Left, 2408, true, 0, false, D.C("5a2a08"));
+            if (ps.Leader.HasValue) new Txt(parent, Atlas.Leader(ps.Leader.Value).Name.ToUpperInvariant(), nx, y + 9, 1, D.C("fff4d0"), Align.Left, 2408, true, 0, false, D.C("5a2a08"));
+            var h = new Hearts(parent, D.W / 2 - 44, y + 42, Match.StartLives, 2408, false, 2);
+            h.Set(lives);
+            return h;
+        }
+
+        /// <summary>Pantalla partida azul/roja con los dos jugadores; los corazones perdidos se rompen delante de todos.</summary>
+        IEnumerator Scoreboard(int beforeMe, int beforeRival, int lossMe, int lossRival)
+        {
+            var g = Gfx.Group(Root, "marcador");
+            var top = Gfx.Group(g, "rival");
+            var bottom = Gfx.Group(g, "tu");
+            Gfx.Spr(top, SplitArt(true), D.W / 2, D.H / 2, 2400, 1, "mitad");
+            Gfx.Spr(bottom, SplitArt(false), D.W / 2, D.H / 2, 2400, 1, "mitad");
+            var hRival = PlayerCard(top, _s.Rival, 140, beforeRival);
+            var hMe = PlayerCard(bottom, _s.Me, 330, beforeMe);
+            G.Sfx.Play(Snd.Whoosh);
+            float e = 0;
+            while (e < 0.3f)
+            {
+                e += Time.deltaTime;
+                float k = Ease.OutCubic(e / 0.3f);
+                top.localPosition = new Vector3(Mathf.Round(Mathf.Lerp(-D.W, 0, k)), 0, 0);
+                bottom.localPosition = new Vector3(Mathf.Round(Mathf.Lerp(D.W, 0, k)), 0, 0);
+                yield return null;
+            }
+            top.localPosition = bottom.localPosition = Vector3.zero;
+            G.Sfx.Play(Snd.BigHit, 0.6f);
+            G.Shake(0.15f, 2);
+            yield return new WaitForSeconds(0.4f);
+            if (G.AutoPlay) G.Capture("marcador_r" + _m.Round);
+            for (int i = 0; i < lossRival; i++) { Run(hRival.Break(G, beforeRival - 1 - i)); yield return new WaitForSeconds(0.3f); }
+            for (int i = 0; i < lossMe; i++) { Run(hMe.Break(G, beforeMe - 1 - i)); yield return new WaitForSeconds(0.3f); }
+            yield return new WaitForSeconds(1.3f);
         }
 
         static Color Col(int i) => Pfx.ConfettiColors[i % Pfx.ConfettiColors.Length];

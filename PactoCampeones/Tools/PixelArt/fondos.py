@@ -80,46 +80,119 @@ def brazier(img, cx, by, r):
         rect(img, cx - 2 + k % 2, by - 18 + k * 2, cx + 2 - k % 2, by - 15 + k, c)
 
 
+FLOOR = {
+    # suelo claro y cálido (tono base, tono 2, tono 3, motas)
+    "Pradera": ((206, 186, 146), (194, 172, 132), (180, 158, 118), (156, 134, 98)),
+    "Tundra": ((226, 234, 246), (212, 224, 240), (196, 210, 232), (160, 180, 214)),
+    "Desierto": ((238, 208, 148), (228, 194, 132), (214, 178, 116), (184, 146, 92)),
+    "Volcan": ((104, 84, 86), (92, 74, 78), (80, 62, 68), (58, 44, 52)),
+    "Ciudadela": ((128, 118, 146), (116, 106, 136), (102, 92, 122), (76, 68, 96)),
+}
+RIM = {
+    # borde del ruedo: claro, medio, oscuro
+    "Pradera": ((120, 190, 86), (86, 150, 66), (52, 104, 56)),
+    "Tundra": ((246, 250, 255), (176, 200, 228), (110, 136, 178)),
+    "Desierto": ((216, 160, 96), (180, 124, 72), (130, 86, 54)),
+    "Volcan": ((252, 162, 52), (200, 80, 46), (110, 36, 40)),
+    "Ciudadela": ((176, 150, 222), (120, 100, 168), (70, 56, 110)),
+}
+STANDS = {
+    # gradas detrás del público
+    "Pradera": ((116, 78, 52), (96, 62, 42)),
+    "Tundra": ((96, 110, 140), (80, 92, 122)),
+    "Desierto": ((150, 104, 64), (126, 86, 54)),
+    "Volcan": ((54, 38, 46), (42, 30, 38)),
+    "Ciudadela": ((62, 52, 84), (50, 42, 70)),
+}
+BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+# ruedo: rectángulo redondeado
+X0, X1, Y0, Y1, RAD = 17, 252, 49, 403, 16
+
+
+def inside(x, y, pad=0):
+    x0, x1, y0, y1, r = X0 + pad, X1 - pad, Y0 + pad, Y1 - pad, max(1, RAD - pad)
+    if x < x0 or x > x1 or y < y0 or y > y1:
+        return False
+    cx = min(max(x, x0 + r), x1 - r)
+    cy = min(max(y, y0 + r), y1 - r)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+
+
+def noise(rng, gw, gh):
+    g = [[rng.random() for _ in range(gw + 1)] for _ in range(gh + 1)]
+
+    def f(x, y):
+        fx, fy = x / W * gw, y / H * gh
+        ix, iy = int(fx), int(fy)
+        tx, ty = fx - ix, fy - iy
+        tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+        a = g[iy][ix] + (g[iy][ix + 1] - g[iy][ix]) * tx
+        b = g[iy + 1][ix] + (g[iy + 1][ix + 1] - g[iy + 1][ix]) * tx
+        return a + (b - a) * ty
+    return f
+
+
 def arena(theme="Pradera", name=None):
-    t = THEMES[theme]
     rng = random.Random(3 + len(theme))
     img = new(W, H)
-    g1, g2 = t["g"]
+    f1, f2, f3, fd = FLOOR[theme]
+    rl, rm, rd = RIM[theme]
+    sa, sb = STANDS[theme]
+    n1, n2 = noise(rng, 7, 12), noise(rng, 19, 34)
     for y in range(H):
         for x in range(W):
-            c = g1 if ((x // 18) + (y // 18)) % 2 == 0 else g2
+            if not inside(x, y):
+                # gradas: tablones horizontales
+                c = sa if (y // 9) % 2 == 0 else sb
+                if y % 9 == 0:
+                    c = dark(sb, 0.25)
+                pset(img, x, y, c)
+                continue
+            v = n1(x, y) * 0.65 + n2(x, y) * 0.35
+            # viñeta suave hacia el borde del ruedo
+            d = min(x - X0, X1 - x, y - Y0, Y1 - y)
+            v -= max(0, (10 - d)) * 0.03
+            t = v * 16 + BAYER[y % 4][x % 4] / 16 * 3 - 1.5
+            c = f1 if t > 7.5 else f2 if t > 4.5 else f3
             pset(img, x, y, c)
-    if theme == "Volcan":
-        # grietas de lava
-        for _ in range(14):
-            x, y = rng.randrange(10, W - 10), rng.randrange(60, 400)
-            for k in range(rng.randrange(10, 26)):
-                pset(img, x, y, (252, 162, 52) if k % 3 else (228, 74, 48))
-                pset(img, x + 1, y, (150, 38, 46))
-                x += rng.choice((-1, 0, 1)); y += rng.choice((0, 1))
-    pc, pc2, pe = t["path"]
-    for y in range(40, 410):
-        wob = int(2 * math.sin(y / 23))
-        for x in range(118 + wob, 153 + wob):
-            c = pc if (x * 7 + y * 3) % 11 else pc2
-            edge = x in (118 + wob, 152 + wob)
-            pset(img, x, y, pe if edge else c)
-    for _ in range(420):
-        x, y = rng.randrange(14, W - 14), rng.randrange(30, 420)
-        if 114 < x < 156:
+    # baldosas en la ciudadela
+    if theme == "Ciudadela":
+        for y in range(Y0, Y1):
+            for x in range(X0, X1):
+                if inside(x, y, 2) and ((y - Y0) % 22 == 0 or (x - X0 + ((y - Y0) // 22) * 11) % 22 == 0):
+                    pset(img, x, y, fd)
+    # motas, piedrecitas y huellas
+    for _ in range(260):
+        x, y = rng.randrange(X0, X1), rng.randrange(Y0, Y1)
+        if not inside(x, y, 3):
             continue
         k = rng.random()
-        if k < 0.7:
-            tc = t["tuft"]
-            pset(img, x, y, tc); pset(img, x + 1, y - 1, tc); pset(img, x - 1, y - 1, tc)
+        if k < 0.55:
+            pset(img, x, y, fd)
         elif k < 0.85:
-            pset(img, x, y, t["flowers"][0]); pset(img, x, y + 1, dark(t["tuft"], 0.2))
+            pset(img, x, y, fd); pset(img, x + 1, y, fd); pset(img, x, y - 1, light(f1, 0.35))
         else:
-            pset(img, x, y, t["flowers"][1]); pset(img, x, y + 1, dark(t["tuft"], 0.2))
-    r1, r2, r3 = t["rock"]
-    for _ in range(30):
-        x, y = rng.choice([rng.randrange(108, 118), rng.randrange(153, 163)]), rng.randrange(50, 400)
-        rect(img, x, y, x + 2, y + 1, r1); pset(img, x, y, r2); rect(img, x, y + 2, x + 2, y + 2, r3)
+            rect(img, x, y, x + 2, y + 1, f3); pset(img, x, y, light(f1, 0.4)); rect(img, x, y + 2, x + 2, y + 2, fd)
+    if theme == "Volcan":
+        # grietas de lava
+        for _ in range(16):
+            x, y = rng.randrange(X0 + 10, X1 - 10), rng.randrange(70, 380)
+            for k in range(rng.randrange(10, 26)):
+                if inside(x, y, 4):
+                    pset(img, x, y, (252, 162, 52) if k % 3 else (228, 74, 48))
+                    pset(img, x + 1, y, (150, 38, 46))
+                x += rng.choice((-1, 0, 1)); y += rng.choice((0, 1))
+    if theme == "Pradera":
+        for _ in range(70):
+            x, y = rng.randrange(X0, X1), rng.randrange(Y0, Y1)
+            if inside(x, y, 3) and not inside(x, y, 14):
+                tc = (110, 170, 80)
+                pset(img, x, y, tc); pset(img, x + 1, y - 1, tc); pset(img, x - 1, y - 1, tc)
+    if theme == "Tundra":
+        for _ in range(40):
+            x, y = rng.randrange(X0, X1), rng.randrange(Y0, Y1)
+            if inside(x, y, 6):
+                rect(img, x, y, x + rng.randrange(3, 9), y, (240, 248, 255))
     if theme == "Desierto":
         # pozos de arenas movedizas (los mismos que usa la simulación)
         for cx in (135 - 66, 135 + 66):
@@ -128,51 +201,103 @@ def arena(theme="Pradera", name=None):
                     d = math.hypot(x / 28, y / 13)
                     if d < 1:
                         ring = int(d * 6 + math.atan2(y, x) * 1.2) % 3
-                        c = ((176, 136, 84), (160, 120, 72), (190, 150, 96))[ring]
+                        c = ((196, 150, 92), (178, 134, 80), (210, 166, 104))[ring]
                         if d > 0.9:
-                            c = (130, 96, 60)
+                            c = (150, 108, 66)
                         pset(img, cx + x, 224 + y, c)
-    lc = t["line"]
-    for x in range(14, W - 14):
+    # línea central discontinua y círculo
+    lc = light(f1, 0.35) if theme != "Volcan" else (130, 104, 104)
+    for x in range(X0 + 4, X1 - 4):
         if (x // 4) % 2 == 0 and not (theme == "Desierto" and (41 <= x <= 97 or 173 <= x <= 229)):
             pset(img, x, 224, lc)
-    wa, wb = t["wall"]
-    for (y0, team) in ((26, (190, 56, 56)), (404, (60, 110, 210))):
-        rect(img, 0, y0, W - 1, y0 + 21, wa)
-        for bx in range(0, W, 10):
-            for by in range(y0, y0 + 22, 6):
-                off = 5 if (by // 6) % 2 else 0
-                rect(img, bx + off, by, bx + off, by + 5, wb)
-            rect(img, bx, y0 + 5, bx + 9, y0 + 5, wb)
-        top = y0 + 21 if y0 < 200 else y0
-        rect(img, 0, top, W - 1, top, (24, 20, 37))
-        for bx in range(20, W - 20, 46):
-            by = y0 + 21 if y0 < 200 else y0 - 13
-            rect(img, bx, by - 2 if y0 > 200 else by, bx, by + 13, (98, 62, 38))
-            for k in range(10):
-                w = 7 if k < 8 else 7 - (k - 7) * 2
-                rect(img, bx + 1, by + 1 + k, bx + max(1, w), by + 1 + k, team if k % 4 else light(team, 0.25))
-    deco = t["tree"]
-    for y in range(60, 420, 26):
-        for side in (0, 1):
-            cx = (4 if side == 0 else W - 5) + rng.randrange(-2, 3)
-            by = y + side * 13 + rng.randrange(-4, 5)
-            if deco == "arbol":
-                tree(img, cx, by, 9, rng)
-            elif deco == "pino":
-                pine(img, cx, by + 6, 8)
-            elif deco == "cactus":
-                cactus(img, cx + (3 if side == 0 else -3), by + 6, 6)
-            elif deco == "obsidiana":
-                obsidian(img, cx + (2 if side == 0 else -2), by + 6, 7)
-            else:
-                brazier(img, cx + (3 if side == 0 else -3), by + 6, 6)
+    if theme != "Desierto":
+        for a in range(0, 360, 4):
+            pset(img, 135 + round(22 * math.cos(math.radians(a))), 224 + round(14 * math.sin(math.radians(a))), lc)
+    # borde del ruedo: muro bajo redondeado con luz arriba y sombra hacia dentro
+    for y in range(H):
+        for x in range(W):
+            if inside(x, y) and not inside(x, y, 1):
+                pset(img, x, y, (24, 20, 37))
+            elif inside(x, y, 1) and not inside(x, y, 4):
+                pset(img, x, y, rl if not inside(x, y, 2) else rm if not inside(x, y, 3) else rd)
+            elif inside(x, y, 4) and not inside(x, y, 6) and (x + y) % 2 == 0:
+                pset(img, x, y, dark(img.getpixel((x, y))[:3], 0.18))
+    # tablas de los marcadores arriba y abajo (el texto del juego va encima)
+    for (ya, yb) in ((0, 34), (424, H - 1)):
+        for y in range(ya, yb + 1):
+            c = (44, 30, 40) if (y // 6) % 2 else (52, 36, 46)
+            rect(img, 0, y, W - 1, y, c)
+        rect(img, 0, yb if ya == 0 else ya, W - 1, yb if ya == 0 else ya, (24, 20, 37))
+    # estandartes de cada bando en las gradas: rojo arriba, azul abajo
+    for (y0, team) in ((35, (190, 56, 56)), (405, (60, 110, 210))):
+        for bx in range(34, W - 30, 50):
+            rect(img, bx, y0, bx, y0 + 12, (98, 62, 38))
+            for k in range(11):
+                w = 9 if k < 8 else 9 - (k - 7) * 3
+                rect(img, bx + 1, y0 + 1 + k, bx + max(1, w), y0 + 1 + k, team if k % 4 else light(team, 0.3))
+            rect(img, bx + 3, y0 + 5, bx + 6, y0 + 8, light(team, 0.55))
     save(img, name or ("bg_arena_" + theme))
+
+
+SKIN = ((240, 190, 150), (214, 160, 120), (176, 120, 86), (120, 80, 58), (250, 214, 180))
+HAIR = ((110, 66, 42), (240, 206, 120), (40, 30, 30), (226, 230, 244), (190, 80, 40), (90, 60, 120))
+SHIRT = ((226, 68, 68), (70, 130, 230), (250, 210, 80), (110, 190, 84), (140, 86, 196), (236, 120, 150), (252, 162, 52), (226, 232, 240))
+
+
+def fan(img, x, y, rng_vals, up):
+    """Un espectador de 7x9: cuerpo, cabeza, pelo u horquilla; con 'up' salta y levanta los brazos."""
+    skin, hair, shirt, hat, arms = rng_vals
+    dy = -1 if up else 0
+    k = (24, 20, 37)
+    rect(img, x, y + 5, x + 6, y + 8, k)
+    rect(img, x + 1, y + 5, x + 5, y + 8, shirt)
+    rect(img, x + 1, y + dy, x + 5, y + 5 + dy, k)
+    rect(img, x + 2, y + 1 + dy, x + 4, y + 4 + dy, skin)
+    rect(img, x + 2, y + 1 + dy, x + 4, y + 1 + dy, hair)
+    if hat:
+        rect(img, x + 1, y + dy, x + 5, y + dy, hair)
+    pset(img, x + 2, y + 3 + dy, k); pset(img, x + 4, y + 3 + dy, k)
+    if up and arms:
+        rect(img, x, y + 1, x, y + 4, skin); rect(img, x + 6, y + 1, x + 6, y + 4, skin)
+        pset(img, x, y, k); pset(img, x + 6, y, k)
+
+
+def publico():
+    """Dos fotogramas del público de las gradas (capa transparente encima del fondo de la arena)."""
+    rng = random.Random(77)
+    fans = []
+    for y in range(35, 410, 8):
+        for x in (0, 7):
+            fans.append((x, y + (3 if x else 0)))
+            fans.append((W - 7 - x, y + (0 if x else 3)))
+    # filas de arriba y de abajo, entre los estandartes
+    for (ya, yb) in ((36, 39), (406, 414)):
+        for x in range(16, W - 22, 7):
+            if any(bx - 7 <= x <= bx + 10 for bx in range(34, W - 30, 50)):
+                continue
+            fans.append((x, ya + (x // 7) % 2))
+            fans.append((x + 3, yb - (x // 7) % 2))
+    vals = [(rng.choice(SKIN), rng.choice(HAIR), rng.choice(SHIRT), rng.random() < 0.3, rng.random() < 0.5) for _ in fans]
+    jump = [rng.random() < 0.55 for _ in fans]
+    for frame in (0, 1):
+        img = new(W, H)
+        # los de atrás primero para que se solapen bien
+        order = sorted(range(len(fans)), key=lambda i: fans[i][1])
+        for i in order:
+            x, y = fans[i]
+            fan(img, x, y, vals[i], frame == 1 and jump[i])
+        # que no tapen el borde del ruedo
+        for y in range(H):
+            for xx in range(W):
+                if inside(xx, y, -1):
+                    img.putpixel((xx, y), (0, 0, 0, 0))
+        save(img, "bg_publico%d" % frame)
 
 
 def arenas():
     for th in THEMES:
         arena(th)
+    publico()
 
 
 def menu():
@@ -240,7 +365,7 @@ def taberna():
     img = new(W, H)
     for y in range(H):
         plank = y // 14
-        base = (92, 58, 40) if plank % 2 else (100, 64, 44)
+        base = (112, 72, 48) if plank % 2 else (122, 80, 52)
         for x in range(W):
             c = base
             if (x + plank * 37) % 90 == 0:
@@ -252,12 +377,15 @@ def taberna():
             rect(img, 0, y, W - 1, y, (52, 30, 22))
     # tapete de la mesa
     rect(img, 8, 40, W - 9, 300, (24, 20, 37))
-    rect(img, 9, 41, W - 10, 299, (40, 96, 72))
+    # tapete cálido con rombos suaves
+    rect(img, 9, 41, W - 10, 299, (178, 96, 62))
     for y in range(42, 299):
         for x in range(10, W - 10):
-            if (x + y) % 4 == 0:
-                pset(img, x, y, (46, 106, 80))
-    rect(img, 12, 44, W - 13, 44, (70, 140, 106))
+            if ((x + y) // 8 + (x - y + 1000) // 8) % 2 == 0:
+                pset(img, x, y, (190, 106, 68))
+            if (x + y) % 4 == 0 and y < 60:
+                pset(img, x, y, (206, 124, 78))
+    rect(img, 12, 44, W - 13, 44, (232, 160, 104))
     # viñeta tramada
     for y in range(H):
         for x in range(W):

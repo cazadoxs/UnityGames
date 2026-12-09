@@ -154,6 +154,12 @@ namespace Pacto.Game
             Sprite = Art.Get("fx_humo1"), A = new Color(0.9f, 0.88f, 0.95f, 0.85f), B = new Color(0.6f, 0.58f, 0.7f, 0), Speed0 = 6, Speed1 = 22,
             Angle0 = 0, Angle1 = 360, Gravity = -12, Drag = 2, Life0 = 0.4f, Life1 = 0.8f, Size0 = 7, Size1 = 11, EndSize = 1.6f, Order = 860, Spread = 3,
         };
+        /// <summary>Nube de humo grande y oscura de las explosiones.</summary>
+        public static PS BigSmoke => new PS
+        {
+            Sprite = Art.Get("fx_humo1"), A = new Color(0.36f, 0.26f, 0.24f, 0.95f), B = new Color(0.18f, 0.14f, 0.16f, 0), Speed0 = 10, Speed1 = 38,
+            Angle0 = 0, Angle1 = 360, Gravity = -8, Drag = 3, Life0 = 0.7f, Life1 = 1.3f, Size0 = 14, Size1 = 22, EndSize = 1.8f, Order = 870, Spread = 8,
+        };
         public static PS Dust => new PS
         {
             Sprite = Art.Get("fx_humo0"), A = new Color(0.92f, 0.86f, 0.7f, 0.9f), B = new Color(0.8f, 0.74f, 0.6f, 0), Speed0 = 14, Speed1 = 34,

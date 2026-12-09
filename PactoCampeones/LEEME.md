@@ -95,6 +95,9 @@ Todo se monta por código al arrancar, así que también funciona con Play en cu
 
 Prueba automática (en PC): `PactoDeCampeones.exe -autotest -autotestOut capturas`. Juega una partida entera solo, guarda capturas y se cierra.
 
+Prueba en el editor: menú **Pacto de Campeones → Probar en vertical (1080x1920)** pone la vista Game en vertical y pulsa Play. Para que además juegue sola y guarde capturas, desde la línea de comandos:
+`Unity.exe -projectPath PactoCampeones -executeMethod Pacto.EditorTools.PactoAutoPrueba.Run -autotest -autotestOut capturas` (al acabar cierra el editor).
+
 ## Estructura
 
 | Carpeta | Contenido |
