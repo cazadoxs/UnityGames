@@ -10,7 +10,10 @@ namespace Imprenta
     /// </summary>
     public static class WorldBuilder
     {
-        public const float HalfWidth = 60f, ZStart = -10f, ZEnd = 230f, Height = 30f;
+        public const float HalfWidth = 60f, ZStart = -10f, ZEnd = 420f, Height = 30f;
+        // TORRES_v1: la zona de trabajo conserva 120 m de ancho; desde NarrowZ la nave de la montaña es estrecha y larga
+        public const float MountHalf = 30f, NarrowZ = 26f;
+        public static float HalfAt(float z) => z < NarrowZ ? HalfWidth : MountHalf;
 
         public static Transform BuildHall(Transform root)
         {
@@ -21,11 +24,18 @@ namespace Imprenta
             var safety = Build.Mat(Build.Safety, 0.35f);
 
             float len = ZEnd - ZStart, midZ = (ZStart + ZEnd) / 2f;
-            Build.Box("Suelo", hall, new Vector3(0, -0.1f, midZ), new Vector3(HalfWidth * 2, 0.2f, len), concrete);
-            // Paredes
-            Build.Box("Pared_Oeste", hall, new Vector3(-HalfWidth - 0.25f, Height / 2, midZ), new Vector3(0.5f, Height, len), wallMat);
-            Build.Box("Pared_Este", hall, new Vector3(HalfWidth + 0.25f, Height / 2, midZ), new Vector3(0.5f, Height, len), wallMat);
-            Build.Box("Pared_Fondo", hall, new Vector3(0, Height / 2, ZEnd + 0.25f), new Vector3(HalfWidth * 2, Height, 0.5f), wallMat);
+            float fl = NarrowZ - ZStart, fz = (ZStart + NarrowZ) / 2f, ml = ZEnd - NarrowZ, mz = (NarrowZ + ZEnd) / 2f;
+            Build.Box("Suelo", hall, new Vector3(0, -0.1f, fz), new Vector3(HalfWidth * 2, 0.2f, fl), concrete);
+            Build.Box("Suelo_Montaña", hall, new Vector3(0, -0.1f, mz), new Vector3(MountHalf * 2, 0.2f, ml), concrete);
+            // Paredes: tramo ancho de la zona de trabajo, muro de cierre y nave larga de la montaña
+            Build.Box("Pared_Oeste", hall, new Vector3(-HalfWidth - 0.25f, Height / 2, fz), new Vector3(0.5f, Height, fl), wallMat);
+            Build.Box("Pared_Este", hall, new Vector3(HalfWidth + 0.25f, Height / 2, fz), new Vector3(0.5f, Height, fl), wallMat);
+            float sw = HalfWidth - MountHalf;
+            Build.Box("Pared_Cierre_O", hall, new Vector3(-(MountHalf + sw / 2), Height / 2, NarrowZ + 0.25f), new Vector3(sw, Height, 0.5f), wallMat);
+            Build.Box("Pared_Cierre_E", hall, new Vector3(MountHalf + sw / 2, Height / 2, NarrowZ + 0.25f), new Vector3(sw, Height, 0.5f), wallMat);
+            Build.Box("Pared_Oeste_Montaña", hall, new Vector3(-MountHalf - 0.25f, Height / 2, mz), new Vector3(0.5f, Height, ml), wallMat);
+            Build.Box("Pared_Este_Montaña", hall, new Vector3(MountHalf + 0.25f, Height / 2, mz), new Vector3(0.5f, Height, ml), wallMat);
+            Build.Box("Pared_Fondo", hall, new Vector3(0, Height / 2, ZEnd + 0.25f), new Vector3(MountHalf * 2, Height, 0.5f), wallMat);
             // Pared frontal con portón
             Build.Box("Pared_Frontal_A", hall, new Vector3(-33, Height / 2, ZStart - 0.25f), new Vector3(54, Height, 0.5f), wallMat);
             // tramo derecho con el hueco del muelle de carga (x 25-31, 5 m de alto)
@@ -75,16 +85,18 @@ namespace Imprenta
             var glass = Build.Mat(new Color(0.75f, 0.78f, 0.7f, 1), 0.9f, 0f, new Color(0.25f, 0.25f, 0.22f));
             for (float z = ZStart; z < ZEnd; z += 20f)
             {
-                Build.Box("Tejado", hall, new Vector3(0, Height + 0.2f, z + 8f), new Vector3(HalfWidth * 2, 0.4f, 16f), roof, false);
+                float HW = HalfAt(z + 19.9f);
+                Build.Box("Tejado", hall, new Vector3(0, Height + 0.2f, z + 8f), new Vector3(HalfAt(z) * 2, 0.4f, 16f), roof, false);
                 // El lucernario «sucio»: un marco con cristal fino a los lados y hueco central para que entre el sol
-                Build.Box("Lucernario_Marco", hall, new Vector3(0, Height + 0.2f, z + 16.1f), new Vector3(HalfWidth * 2, 0.4f, 0.2f), steel, false);
-                Build.Box("Lucernario_Marco", hall, new Vector3(0, Height + 0.2f, z + 19.9f), new Vector3(HalfWidth * 2, 0.4f, 0.2f), steel, false);
-                for (float x = -HalfWidth; x < HalfWidth; x += 6f)
+                Build.Box("Lucernario_Marco", hall, new Vector3(0, Height + 0.2f, z + 16.1f), new Vector3(HW * 2, 0.4f, 0.2f), steel, false);
+                Build.Box("Lucernario_Marco", hall, new Vector3(0, Height + 0.2f, z + 19.9f), new Vector3(HW * 2, 0.4f, 0.2f), steel, false);
+                for (float x = -HW; x < HW; x += 6f)
                     Build.Box("Lucernario_Montante", hall, new Vector3(x, Height + 0.2f, z + 18f), new Vector3(0.15f, 0.3f, 4f), steel, false);
             }
             // Cerchas cada 10 m y pilares en las paredes
             for (float z = ZStart + 10; z < ZEnd; z += 10f)
             {
+                float HalfWidth = HalfAt(z);
                 Build.Box("Cercha_Cordon", hall, new Vector3(0, Height - 0.6f, z), new Vector3(HalfWidth * 2, 0.35f, 0.25f), steel, false);
                 Build.Box("Cercha_Inferior", hall, new Vector3(0, Height - 3.2f, z), new Vector3(HalfWidth * 2, 0.25f, 0.2f), steel, false);
                 for (float x = -HalfWidth + 3; x < HalfWidth; x += 6f)

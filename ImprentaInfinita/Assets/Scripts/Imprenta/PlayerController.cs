@@ -153,6 +153,7 @@ namespace Imprenta
                 {
                     lastPick = Time.time;
                     g.PickSheet(MountainPoint);
+                    g.mountain.TakeAt(MountainPoint);   // la torre baja un folio
                     g.SpawnFlyingSheet(MountainPoint, hand.position, 0.25f);
                     // al tirar de una hoja se sueltan otras que resbalan por la ladera
                     if (UnityEngine.Random.value < 0.45f)

@@ -16,7 +16,7 @@ namespace Imprenta
         static PhysicsMaterial physMat;
         static readonly List<LooseSheet> live = new List<LooseSheet>();
         static Transform poolRoot;
-        public const int MaxLive = 900;
+        public const int MaxLive = 1600;   // MONTONES_v1
 
         public static Material BlankMat { get { Init(); return blankMat; } }
         public static Material WrittenMat { get { Init(); return writtenMat; } }
@@ -27,6 +27,120 @@ namespace Imprenta
         /// <summary>Hoja curvada ligera (3×4 vértices, una cara, 12 triángulos) para los folios cercanos de la montaña.</summary>
         public static Mesh LowCurledMesh { get { Init(); return lowCurledMesh; } }
         public static IReadOnlyList<LooseSheet> Live => live;
+
+        // ---------- Montones: varias hojas reales apiladas en una sola malla (una instancia = un montón) ----------
+        public const int StackVariants = 9;       // 0-4 montones apilados, 5-8 parches de folios tirados
+        public const int PileVariants = 5;
+        public const float PatchSize = 1.0f;
+        public const float StackGap = 0.006f;     // separación entre hojas del montón (el colisor de cada hoja mide 5 mm)
+        static Mesh[] stackFull, stackLod, stackFar;
+        static Matrix4x4[][] stackSheets;
+        /// <summary>Montón k con todas sus hojas (cara de arriba + cantos de cada folio).</summary>
+        public static Mesh StackMesh(int k) { InitStacks(); return stackFull[k]; }
+        /// <summary>Montón k para media distancia: una de cada tres hojas + el bloque de cantos.</summary>
+        public static Mesh StackLodMesh(int k) { InitStacks(); return stackLod[k]; }
+        /// <summary>Montón k de lejos: la hoja de arriba y un bloque (10 triángulos).</summary>
+        public static Mesh StackFarMesh(int k) { InitStacks(); return stackFar[k]; }
+        /// <summary>Posición y giro local de cada hoja del montón k (para convertirlas en objetos sueltos).</summary>
+        public static Matrix4x4[] StackSheets(int k) { InitStacks(); return stackSheets[k]; }
+        public static int StackCount(int k) { InitStacks(); return stackSheets[k].Length; }
+
+        static void InitStacks()
+        {
+            if (stackFull != null) return;
+            stackFull = new Mesh[StackVariants]; stackLod = new Mesh[StackVariants]; stackFar = new Mesh[StackVariants]; stackSheets = new Matrix4x4[StackVariants][];
+            BuildPatches();
+            var rng = new System.Random(4242);
+            float R(double a) => (float)(rng.NextDouble() * 2 - 1) * (float)a;
+            for (int k = 0; k < PileVariants; k++)
+            {
+                int n = 6 + k * 10;                      // 6, 16, 26, 36, 46 hojas
+                float messy = 0.4f + 0.6f * (k % 3) / 2f; // unos ordenados, otros revueltos
+                var mats = new Matrix4x4[n];
+                for (int j = 0; j < n; j++)
+                {
+                    var pos = new Vector3(R(0.03 * messy), StackGap * (j + 0.5f), R(0.03 * messy));
+                    var rot = Quaternion.Euler(R(1.2), R(14 * messy), R(1.2));
+                    mats[j] = Matrix4x4.TRS(pos, rot, Vector3.one);
+                }
+                stackSheets[k] = mats;
+                stackFull[k] = BuildStack(mats, 1, true, false, "Monton" + k);
+                stackLod[k] = BuildStack(mats, 6, false, true, "MontonLod" + k);
+                stackFar[k] = BuildStack(mats, 100000, false, true, "MontonLejos" + k);
+            }
+        }
+
+        /// <summary>
+        /// Parches: unas 30 hojas tiradas en 1 m², unas encima de otras (cada una se apoya en las que ya hay debajo).
+        /// Una instancia dibuja todo el parche; al acercarte cada hoja pasa a ser un objeto suelto.
+        /// </summary>
+        static void BuildPatches()
+        {
+            var rng = new System.Random(777);
+            float R(double a) => (float)(rng.NextDouble() * 2 - 1) * (float)a;
+            for (int k = PileVariants; k < StackVariants; k++)
+            {
+                int n = 26 + (k - PileVariants) * 4;
+                var mats = new Matrix4x4[n];
+                var placed = new List<Vector3>();
+                for (int j = 0; j < n; j++)
+                {
+                    float x = R(PatchSize / 2), z = R(PatchSize / 2);
+                    int under = 0;
+                    foreach (var q in placed) if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 0.22f * 0.22f) under = Mathf.Max(under, (int)q.y + 1);
+                    placed.Add(new Vector3(x, under, z));
+                    var rot = Quaternion.Euler(R(3), (float)rng.NextDouble() * 360f, R(3));
+                    mats[j] = Matrix4x4.TRS(new Vector3(x, 0.003f + under * 0.0036f, z), rot, Vector3.one);
+                }
+                stackSheets[k] = mats;
+                stackFull[k] = BuildStack(mats, 1, false, false, "Parche" + k, 0.0022f);   // hojas planas: sin cantos
+                stackLod[k] = BuildStack(mats, 1, false, false, "ParcheLod" + k);
+                stackFar[k] = BuildStack(mats, 3, false, false, "ParcheLejos" + k);
+            }
+        }
+
+        static Mesh BuildStack(Matrix4x4[] mats, int every, bool edges, bool box, string name, float th = StackGap * 0.85f)
+        {
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var nr = new List<Vector3>(); var t = new List<int>();
+            float hw = W / 2, hl = L / 2;
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+            {
+                int i = v.Count;
+                v.Add(a); v.Add(b); v.Add(c); v.Add(d); nr.Add(n); nr.Add(n); nr.Add(n); nr.Add(n);
+                uv.Add(ua); uv.Add(ub); uv.Add(uc); uv.Add(ud);
+                t.Add(i); t.Add(i + 2); t.Add(i + 1); t.Add(i + 1); t.Add(i + 2); t.Add(i + 3);
+            }
+            var e = new Vector2(0.03f, 0.03f);   // los cantos usan el margen en blanco del folio
+            for (int j = 0; j < mats.Length; j++)
+            {
+                bool top = j == mats.Length - 1;
+                if (!top && j % every != 0) continue;
+                var m = mats[j];
+                Vector3 P(float x, float y, float z) => m.MultiplyPoint3x4(new Vector3(x, y, z));
+                Vector3 N(Vector3 d) => m.MultiplyVector(d).normalized;
+                float y1 = th / 2, y0 = -th / 2;
+                Quad(P(-hw, y1, -hl), P(hw, y1, -hl), P(-hw, y1, hl), P(hw, y1, hl), N(Vector3.up), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1));
+                if (!edges) continue;
+                Quad(P(-hw, y0, -hl), P(hw, y0, -hl), P(-hw, y1, -hl), P(hw, y1, -hl), N(Vector3.back), e, e, e, e);
+                Quad(P(hw, y0, hl), P(-hw, y0, hl), P(hw, y1, hl), P(-hw, y1, hl), N(Vector3.forward), e, e, e, e);
+                Quad(P(-hw, y0, hl), P(-hw, y0, -hl), P(-hw, y1, hl), P(-hw, y1, -hl), N(Vector3.left), e, e, e, e);
+                Quad(P(hw, y0, -hl), P(hw, y0, hl), P(hw, y1, -hl), P(hw, y1, hl), N(Vector3.right), e, e, e, e);
+            }
+            if (box)
+            {
+                // de media distancia: un bloque con la altura del montón, bajo la hoja de abajo
+                float h = StackGap * mats.Length;
+                float x = hw * 0.97f, z = hl * 0.97f;
+                Quad(new Vector3(-x, 0, -z), new Vector3(x, 0, -z), new Vector3(-x, h, -z), new Vector3(x, h, -z), Vector3.back, e, e, e, e);
+                Quad(new Vector3(x, 0, z), new Vector3(-x, 0, z), new Vector3(x, h, z), new Vector3(-x, h, z), Vector3.forward, e, e, e, e);
+                Quad(new Vector3(-x, 0, z), new Vector3(-x, 0, -z), new Vector3(-x, h, z), new Vector3(-x, h, -z), Vector3.left, e, e, e, e);
+                Quad(new Vector3(x, 0, -z), new Vector3(x, 0, z), new Vector3(x, h, -z), new Vector3(x, h, z), Vector3.right, e, e, e, e);
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetNormals(nr); mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
 
         static void Init()
         {
@@ -154,6 +268,7 @@ namespace Imprenta
             LooseSheet s;
             live.RemoveAll(x => x == null);
             if (live.Count >= MaxLive) { s = live[0]; live.RemoveAt(0); }
+            else if (free.Count > 0) s = free.Pop();
             else
             {
                 var go = new GameObject("Hoja");
@@ -165,6 +280,16 @@ namespace Imprenta
             s.Reset(pos, rot, vel, page, page != null ? (kraft ? kraftMat : writtenMat) : blankMat);
             live.Add(s);
             return s;
+        }
+
+        static readonly Stack<LooseSheet> free = new Stack<LooseSheet>();
+        /// <summary>Guarda la hoja (apagada) para reutilizarla: la usa la montaña al devolver a la GPU las hojas quietas y lejanas.</summary>
+        public static void Recycle(LooseSheet s)
+        {
+            if (!s) return;
+            live.Remove(s);
+            s.gameObject.SetActive(false);
+            free.Push(s);
         }
 
         public static void Remove(LooseSheet s)
@@ -200,6 +325,9 @@ namespace Imprenta
         Vector3 lastVel;
         float textCheck;
         public bool Collected;
+        /// <summary>Sube cada vez que la hoja se reutiliza para otra cosa.</summary>
+        public int Gen;
+        public bool Resting => rb.IsSleeping() || rb.linearVelocity.sqrMagnitude < 0.0004f;
         Vector3 flyFrom, flyTo; float flyT = -1;
 
         public void Setup(PhysicsMaterial pm)
@@ -211,7 +339,7 @@ namespace Imprenta
             mr = gameObject.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             var col = gameObject.AddComponent<BoxCollider>();
-            col.size = new Vector3(Paper.W, 0.008f, Paper.L);
+            col.size = new Vector3(Paper.W, 0.003f, Paper.L);
             col.sharedMaterial = pm;
             rb = gameObject.AddComponent<Rigidbody>();
             rb.mass = 0.005f;
@@ -237,7 +365,7 @@ namespace Imprenta
 
         public void Reset(Vector3 pos, Quaternion rot, Vector3 vel, PageData p, Material mat)
         {
-            Collected = false; flyT = -1;
+            Collected = false; flyT = -1; Gen++;
             gameObject.SetActive(true);
             rb.isKinematic = false;
             transform.SetPositionAndRotation(pos, rot);
@@ -314,9 +442,12 @@ namespace Imprenta
             if (!rb.isKinematic && rb.IsSleeping() && Mathf.Abs(vX) + Mathf.Abs(vZ) + Mathf.Abs(vT) < 0.0005f)
             {
                 lastVel = Vector3.zero;
+                // quieta en el suelo: su sombra no se nota y cuesta (se dibuja 3 veces, una por cascada)
+                if (mr.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 TextCheck(dt);
                 return;
             }
+            if (mr.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.On) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             // Flexión: la aceleración en el eje normal deja atrás los bordes, el giro los retuerce
             var vel = rb.isKinematic ? Vector3.zero : rb.linearVelocity;
             var acc = (vel - lastVel) / Mathf.Max(dt, 0.0001f);

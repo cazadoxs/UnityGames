@@ -35,7 +35,7 @@ try {
   & $git config user.email "cazadoxs@users.noreply.github.com"
   & $git config http.postBuffer 524288000
   & $git add ImprentaInfinita 2>&1 | Out-Null
-  & $git commit -q -m "Imprenta Infinita: proyecto Unity 6 (folios reales, humanos, tunel, optimizacion)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_01JE5uhFmfvBtwTikuPTfXaW" 2>&1 | % { L $_ }
+  & $git commit -q -m "Imprenta Infinita: montana de torres de folios, nave estrecha y larga" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_01JE5uhFmfvBtwTikuPTfXaW" 2>&1 | % { L $_ }
   L "push..."
   & $git push origin HEAD 2>&1 | % { L $_ }
   L ("push exit " + $LASTEXITCODE)
@@ -48,3 +48,4 @@ try {
   L ("release exit " + $LASTEXITCODE)
 } catch { L ("ERROR " + $_) }
 L "fin"
+

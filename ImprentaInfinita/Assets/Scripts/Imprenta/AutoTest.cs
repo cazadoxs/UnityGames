@@ -52,6 +52,23 @@ namespace Imprenta
             try { File.WriteAllText(Path.Combine(outDir, "autotest_log.txt"), log.ToString()); } catch { }
         }
 
+        /// <summary>Mide los FPS con cada parte de la montaña apagada, para ver qué cuesta.</summary>
+        IEnumerator Perf(string where)
+        {
+            string r = "rendimiento " + where + ":";
+            for (int c = 0; c < 2; c++)
+            {
+                Mountain.DbgStacks = c != 1; Mountain.DbgSingles = c != 2; Mountain.DbgBatch = c != 3;
+                yield return new WaitForSeconds(0.3f);
+                int f0 = Time.frameCount; float t0 = Time.realtimeSinceStartup;
+                yield return new WaitForSeconds(1.2f);
+                float fps = (Time.frameCount - f0) / (Time.realtimeSinceStartup - t0);
+                r += (c == 0 ? " todo " : c == 1 ? ", sin torres " : c == 2 ? ", sin hojas sueltas " : ", sin lotes ") + fps.ToString("0");
+            }
+            Mountain.DbgStacks = Mountain.DbgSingles = Mountain.DbgBatch = true;
+            Note(r + " FPS");
+        }
+
         IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
@@ -79,6 +96,12 @@ namespace Imprenta
             yield return Shot("02_montana");
             Note("hojas reales en la montaña: " + g.mountain.SheetTotal + ", dibujadas ahora: " + g.mountain.SheetsDrawn + ", convertidas en objetos: " + g.mountain.SheetsActivated + " (vivas " + Paper.Live.Count + "), FPS " + (1f / Time.smoothDeltaTime).ToString("0"));
             Note("mirando a la montaña: " + g.player.LookingAtMountain);
+            yield return Perf("cerca");
+            g.player.Teleport(new Vector3(0, 0.05f, 2f), 0); g.player.SetLook(0, 4);
+            yield return new WaitForSeconds(0.6f);
+            yield return Perf("vista general");
+            g.player.Teleport(new Vector3(0, 0.05f, 22.0f), 0); g.player.SetLook(0, 25);
+            yield return new WaitForSeconds(0.4f);
             for (int k = 0; k < 3; k++) g.PickSheet(g.player.MountainPoint);
             Note("hojas en mano: " + g.CarryCount + ", terreno " + Econ.FreeArea(S));
 
@@ -309,7 +332,7 @@ namespace Imprenta
             yield return Shot("26_pausa_prestigio");
             g.Resume();
 
-            Note("FPS aprox: " + (1f / Time.smoothDeltaTime).ToString("0") + " · hojas en la montaña " + g.mountain.SheetTotal + ", dibujadas " + g.mountain.SheetsDrawn);
+            Note("FPS aprox: " + (1f / Time.smoothDeltaTime).ToString("0") + " · hojas en la montaña " + g.mountain.SheetTotal + ", dibujadas " + g.mountain.SheetsDrawn + ", hojas con física " + Paper.Live.Count + ", devueltas a la montaña " + g.mountain.SheetsReturned);
             // Prestigio: nueva edición (recarga la escena; la prueba sigue en Phase2)
             phase = 1; outStatic = outDir; logStatic = log; errorsStatic = errors;
             S.editionPages = 1e12;

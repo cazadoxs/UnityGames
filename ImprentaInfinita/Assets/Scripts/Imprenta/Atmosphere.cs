@@ -28,7 +28,7 @@ namespace Imprenta
             {
                 for (int k = 0; k < 2; k++)
                 {
-                    float x = -30f + k * 60f + (float)rnd.NextDouble() * 14f - 7f;
+                    float hw = WorldBuilder.HalfAt(z + 18f); float x = (k == 0 ? -0.5f : 0.5f) * hw + (float)rnd.NextDouble() * hw * 0.22f - hw * 0.11f;
                     var p = Build.Empty("Rayo", go.transform, new Vector3(x, WorldBuilder.Height, z + 18f)).transform;
                     float w = 5f + (float)rnd.NextDouble() * 6f;
                     // láminas anidadas de menor a mayor: el borde queda difuminado en vez de cortado

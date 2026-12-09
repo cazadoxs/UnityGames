@@ -50,7 +50,7 @@ namespace Imprenta
         // ------------------------------------------------------------ actos y terreno
         public static readonly string[] ActNames = { "", "La máquina", "El taller", "La oficina", "El mostrador", "El estudio", "La fábrica", "La red", "Más allá" };
         public static readonly double[] ActArea = { 0, 0, 400, 1200, 5000, 14000, 22000, 0, 0 };
-        public const double MountainWidth = 116, MountainDepth = 206, ArcRadius = 58;
+        public const double MountainWidth = 56, MountainDepth = 394, ArcRadius = 28;   // nave estrecha y larga (TORRES_v1)
         public static double SemiArea => Math.PI * ArcRadius * ArcRadius / 2;
         public static double FullArea => Econ.StartArea + SemiArea + MountainWidth * MountainDepth;
 
